@@ -7,6 +7,49 @@ const { evaluateEmployeeDayStatus, persistDayStatusSnapshot } = require('../util
 const { getShiftForDate, findMatchingHoliday } = require('../utils/shiftUtils');
 
 /**
+ * Resuelve la hora de salida y condición de auto-cierre sin permitir nunca salida < entrada.
+ */
+const resolveAutoCheckoutExit = ({ record, activeShift, settings, tz, overtimeEvent = null, now = new Date(), currentStartOfDay }) => {
+  const recordDate = record.date || record.entrada;
+  const shiftRefDate = record.entrada || recordDate;
+  const shiftInfo = getShiftForDate(activeShift, shiftRefDate, tz, settings);
+
+  const startTime = shiftInfo.startTime || activeShift?.startTime || `${String(settings?.workdayStartHour ?? 8).padStart(2, '0')}:${String(settings?.workdayStartMinute ?? 0).padStart(2, '0')}`;
+  const endTime = shiftInfo.endTime || activeShift?.endTime || `${String(settings?.workdayEndHour ?? 17).padStart(2, '0')}:${String(settings?.workdayEndMinute ?? 0).padStart(2, '0')}`;
+
+  let expectedEnd = getShiftExpectedEndDate(recordDate, startTime, endTime, tz);
+
+  if (overtimeEvent) {
+    if (overtimeEvent.endTime) {
+      expectedEnd = new Date(overtimeEvent.endTime);
+    } else if (overtimeEvent.minutes && overtimeEvent.minutes > 0) {
+      expectedEnd = new Date(expectedEnd.getTime() + overtimeEvent.minutes * 60 * 1000);
+    }
+  }
+
+  const entradaMs = record.entrada ? new Date(record.entrada).getTime() : null;
+  let finalSalida = expectedEnd;
+  let earlyExitReason = 'Cierre automático por sistema';
+  let anchorMs = expectedEnd.getTime();
+
+  if (entradaMs !== null && expectedEnd.getTime() < entradaMs) {
+    finalSalida = new Date(entradaMs);
+    earlyExitReason = 'Cierre automático por sistema (entrada posterior al fin de turno)';
+    anchorMs = entradaMs;
+  }
+
+  const isPastDay = new Date(record.date).getTime() < currentStartOfDay.getTime();
+  const bufferMs = 4 * 60 * 60 * 1000;
+  const bufferExpired = now.getTime() > (anchorMs + bufferMs);
+
+  return {
+    shouldClose: isPastDay || bufferExpired,
+    salida: finalSalida,
+    earlyExitReason
+  };
+};
+
+/**
  * Procesa el auto-cierre de asistencia para un inquilino específico
  */
 const processAutoCheckoutForCompany = async (company, employeeId = null) => {
@@ -54,18 +97,7 @@ const processAutoCheckoutForCompany = async (company, employeeId = null) => {
           activeShift = record.employee.department.shifts[0].shift;
         }
 
-        let startTime, endTime;
-        if (activeShift && activeShift.endTime) {
-          startTime = activeShift.startTime || '08:00';
-          endTime = activeShift.endTime;
-        } else {
-          startTime = `${String(settings?.workdayStartHour ?? 8).padStart(2, '0')}:${String(settings?.workdayStartMinute ?? 0).padStart(2, '0')}`;
-          endTime = `${String(settings?.workdayEndHour ?? 17).padStart(2, '0')}:${String(settings?.workdayEndMinute ?? 0).padStart(2, '0')}`;
-        }
-
         const recordDate = record.date || record.entrada;
-        let expectedEnd = getShiftExpectedEndDate(recordDate, startTime, endTime, tz);
-
         const recordStartOfDay = getStartOfDay(recordDate, tz);
         const overtimeEvent = await prisma.eventRequest.findFirst({
           where: {
@@ -78,21 +110,23 @@ const processAutoCheckoutForCompany = async (company, employeeId = null) => {
           orderBy: { createdAt: 'desc' }
         });
 
-        if (overtimeEvent && overtimeEvent.endTime) {
-          expectedEnd = new Date(overtimeEvent.endTime);
-        }
+        const { shouldClose, salida, earlyExitReason } = resolveAutoCheckoutExit({
+          record,
+          activeShift,
+          settings,
+          tz,
+          overtimeEvent,
+          now,
+          currentStartOfDay
+        });
 
-        const isPastDay = new Date(record.date).getTime() < currentStartOfDay.getTime();
-        const bufferMs = 4 * 60 * 60 * 1000;
-        const bufferExpired = now.getTime() > (expectedEnd.getTime() + bufferMs);
-
-        if (isPastDay || bufferExpired) {
+        if (shouldClose) {
           await prisma.attendanceRecord.update({
             where: { id: record.id },
             data: {
-              salida: expectedEnd,
+              salida,
               isAutoClosed: true,
-              earlyExitReason: 'Cierre automático por sistema'
+              earlyExitReason
             }
           });
           closedCount++;
@@ -342,5 +376,6 @@ module.exports = {
   runCatchUp,
   processAutoCheckout,
   processAbsences,
-  cleanExpiredDeviceAuthRequests
+  cleanExpiredDeviceAuthRequests,
+  resolveAutoCheckoutExit
 };

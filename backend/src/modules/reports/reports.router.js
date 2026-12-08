@@ -9,9 +9,10 @@ router.use(requireJwt);
 
 // --- Helpers ---
 // Determinar si una fecha es día laboral según el turno específico o por defecto Lun-Vie
+// Nota: dateObj representa una fecha calendario en UTC (medianoche UTC), por eso se evalúa en 'UTC'
 const isWorkingDay = (dateObj, shift = null) => {
   if (shift) {
-    const info = getShiftForDate(shift, dateObj);
+    const info = getShiftForDate(shift, dateObj, 'UTC');
     return info.isWorkDay;
   }
   const day = typeof dateObj.getUTCDay === 'function' ? dateObj.getUTCDay() : dateObj.getDay();
@@ -348,12 +349,13 @@ router.get('/kpis', async (req, res) => {
           const shift = shiftMap[att.employeeId];
           const expectedEnd = getShiftExpectedEndDate(att.date || att.entrada, shift.startTime, shift.endTime, tz);
           const autoExitDate = new Date(expectedEnd.getTime() + overtimeEvent.minutes * 60 * 1000);
-          finalSalida = autoExitDate.toISOString();
+          const entradaDate = new Date(att.entrada);
+          finalSalida = (autoExitDate.getTime() >= entradaDate.getTime() ? autoExitDate : entradaDate).toISOString();
         }
       }
 
       if (att.entrada && finalSalida) {
-        const diff = (new Date(finalSalida) - new Date(att.entrada)) / (1000 * 60 * 60);
+        const diff = Math.max(0, (new Date(finalSalida) - new Date(att.entrada)) / (1000 * 60 * 60));
         totalHorasTrabajadas += diff;
         countHorasTrabajadas++;
       }
@@ -441,6 +443,7 @@ router.get('/kpis', async (req, res) => {
             if (!attendanceMap[key]) {
               const dayEvents = eventMap[key] || [];
               const isVacation = dayEvents.some(e => e.type === 'VACATION');
+              const isDisability = dayEvents.some(e => e.type === 'DISABILITY');
               const isJustified = dayEvents.some(e => e.type === 'JUSTIFIED_ABSENCE');
               
               if (isVacation) {
@@ -455,17 +458,18 @@ router.get('/kpis', async (req, res) => {
                   tipo: 'Vacaciones',
                   motivo: dayEvents.find(e => e.type === 'VACATION')?.reason || 'Vacaciones'
                 });
-              } else if (isJustified) {
+              } else if (isDisability || isJustified) {
                 faltasJustificadas++;
                 trendMap[dateStr].justificados++;
+                const disEvt = dayEvents.find(e => e.type === 'DISABILITY');
                 ausenciasList.push({
                   id: `abs-${emp.id}-${dateStr}`,
                   employeeId: emp.id,
                   empleado: `${emp.firstName} ${emp.lastName}`,
                   departamento: emp.department?.name || 'General',
                   fecha: dateStr,
-                  tipo: 'Falta Justificada',
-                  motivo: dayEvents.find(e => e.type === 'JUSTIFIED_ABSENCE')?.reason || 'Permiso aprobado'
+                  tipo: isDisability ? 'Incapacidad' : 'Falta Justificada',
+                  motivo: disEvt?.reason || dayEvents.find(e => e.type === 'JUSTIFIED_ABSENCE')?.reason || 'Permiso aprobado'
                 });
               } else {
                 ausenciasInjustificadas++;
@@ -667,12 +671,13 @@ router.get('/attendance-consolidated', async (req, res) => {
 
       if (!finalSalida && att.entrada && expectedExitDate && horasExtra) {
         const autoExitDate = new Date(expectedExitDate.getTime() + overtimeMinutes * 60 * 1000);
-        finalSalida = autoExitDate.toISOString();
+        const entradaDate = new Date(att.entrada);
+        finalSalida = (autoExitDate.getTime() >= entradaDate.getTime() ? autoExitDate : entradaDate).toISOString();
         isAutoExit = true;
       }
 
       const horasTrabajadas = att.entrada && finalSalida 
-        ? ((new Date(finalSalida) - new Date(att.entrada)) / (1000 * 60 * 60)).toFixed(1) 
+        ? Math.max(0, (new Date(finalSalida) - new Date(att.entrada)) / (1000 * 60 * 60)).toFixed(1) 
         : null;
 
       unifiedList.push({

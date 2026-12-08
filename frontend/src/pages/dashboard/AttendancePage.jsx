@@ -352,18 +352,18 @@ const AttendancePage = () => {
         // Si es día de descanso del empleado, omitir generación de inasistencia
         if (!isWorkDay) return;
 
-        // Revisar eventos justificados (vacaciones, licencias) en esa fecha
+        // Revisar eventos justificados (vacaciones, incapacidades, licencias) en esa fecha
         const empEvent = activeEvents.find(e => {
           if (e.employeeId !== emp.id) return false;
           const evStart = e.date ? (typeof e.date === 'string' ? e.date.split('T')[0] : getLocalDateString(new Date(e.date))) : null;
           const evEnd = e.dateTo ? (typeof e.dateTo === 'string' ? e.dateTo.split('T')[0] : getLocalDateString(new Date(e.dateTo))) : evStart;
-          return evStart && dayStr >= evStart && dayStr <= (evEnd || evStart) && (e.type === 'VACATION' || e.type === 'JUSTIFIED_ABSENCE');
+          return evStart && dayStr >= evStart && dayStr <= (evEnd || evStart) && (e.type === 'VACATION' || e.type === 'JUSTIFIED_ABSENCE' || e.type === 'DISABILITY');
         });
         
         let label = 'Falta';
         let badgeType = '—';
         if (empEvent) {
-          label = empEvent.type === 'VACATION' ? 'Vacaciones' : 'Falta Justificada';
+          label = empEvent.type === 'VACATION' ? 'Vacaciones' : empEvent.type === 'DISABILITY' ? 'Incapacidad' : 'Falta Justificada';
           badgeType = 'Permiso';
         }
 
@@ -414,7 +414,7 @@ const AttendancePage = () => {
       } else if (selectedCardFilter === 'LATE') {
         matchCard = record.puntualidad === 'Retardo';
       } else if (selectedCardFilter === 'ABSENT') {
-        matchCard = record.puntualidad === 'Falta' || record.puntualidad === 'Vacaciones' || record.puntualidad === 'Falta Justificada';
+        matchCard = record.puntualidad === 'Falta' || record.puntualidad === 'Vacaciones' || record.puntualidad === 'Falta Justificada' || record.puntualidad === 'Incapacidad';
       }
 
       return matchSearch && matchDepartment && matchCard;
@@ -453,7 +453,7 @@ const AttendancePage = () => {
     const avgLateMins = lateRecordsCount > 0 ? Math.round(totalLateMins / lateRecordsCount) : 0;
 
     const faltasInjustificadas = combinedRecords.filter(r => r.puntualidad === 'Falta');
-    const faltasJustificadas = combinedRecords.filter(r => r.puntualidad === 'Vacaciones' || r.puntualidad === 'Falta Justificada');
+    const faltasJustificadas = combinedRecords.filter(r => r.puntualidad === 'Vacaciones' || r.puntualidad === 'Falta Justificada' || r.puntualidad === 'Incapacidad');
     const totalInasistencias = faltasInjustificadas.length + faltasJustificadas.length;
 
     const totalIngresos = aTiempoCount + retardoCount;
@@ -1621,7 +1621,7 @@ const AttendanceDetailModal = ({
       return records.filter(r => r.puntualidad === 'Retardo');
     }
     if (type === 'ABSENT') {
-      return records.filter(r => r.puntualidad === 'Falta' || r.puntualidad === 'Vacaciones' || r.puntualidad === 'Falta Justificada');
+      return records.filter(r => r.puntualidad === 'Falta' || r.puntualidad === 'Vacaciones' || r.puntualidad === 'Falta Justificada' || r.puntualidad === 'Incapacidad');
     }
     return [];
   }, [type, records]);
@@ -2155,13 +2155,13 @@ const AttendanceExportModal = ({
               if (e.employeeId !== emp.id) return false;
               const s = e.date ? (typeof e.date === 'string' ? e.date.split('T')[0] : getLocalDateString(new Date(e.date))) : null;
               const en = e.dateTo ? (typeof e.dateTo === 'string' ? e.dateTo.split('T')[0] : getLocalDateString(new Date(e.dateTo))) : s;
-              return s && dStr >= s && dStr <= (en || s);
+              return s && dStr >= s && dStr <= (en || s) && (e.type === 'VACATION' || e.type === 'JUSTIFIED_ABSENCE' || e.type === 'DISABILITY');
             });
 
             let lab = 'Falta';
             let t = '—';
             if (ev) {
-              lab = ev.type === 'VACATION' ? 'Vacaciones' : 'Falta Justificada';
+              lab = ev.type === 'VACATION' ? 'Vacaciones' : ev.type === 'DISABILITY' ? 'Incapacidad' : 'Falta Justificada';
               t = 'Permiso';
             }
 
@@ -2191,7 +2191,7 @@ const AttendanceExportModal = ({
       } else if (selectedStatus === 'LATE') {
         dataToExport = dataToExport.filter(r => r.puntualidad === 'Retardo');
       } else if (selectedStatus === 'ABSENT') {
-        dataToExport = dataToExport.filter(r => r.puntualidad === 'Falta' || r.puntualidad === 'Vacaciones' || r.puntualidad === 'Falta Justificada');
+        dataToExport = dataToExport.filter(r => r.puntualidad === 'Falta' || r.puntualidad === 'Vacaciones' || r.puntualidad === 'Falta Justificada' || r.puntualidad === 'Incapacidad');
       }
 
       // Generar CSV
