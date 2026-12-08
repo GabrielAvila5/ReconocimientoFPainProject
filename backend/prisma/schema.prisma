@@ -146,6 +146,10 @@ model AttendanceRecord {
   isLate          Boolean  @default(false)
   lateMinutes     Int?
   isAutoClosed    Boolean  @default(false)
+  isManual        Boolean  @default(false)
+  manualReason    String?  @db.Text
+  registeredById  String?
+  registeredByName String?
   deviceId        String?
   device          Device?  @relation(fields: [deviceId, companyId], references: [id, companyId], onDelete: Restrict)
 

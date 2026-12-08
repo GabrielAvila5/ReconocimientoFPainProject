@@ -6890,6 +6890,10 @@ export namespace Prisma {
     isLate: boolean | null
     lateMinutes: number | null
     isAutoClosed: boolean | null
+    isManual: boolean | null
+    manualReason: string | null
+    registeredById: string | null
+    registeredByName: string | null
     deviceId: string | null
     createdAt: Date | null
     updatedAt: Date | null
@@ -6911,6 +6915,10 @@ export namespace Prisma {
     isLate: boolean | null
     lateMinutes: number | null
     isAutoClosed: boolean | null
+    isManual: boolean | null
+    manualReason: string | null
+    registeredById: string | null
+    registeredByName: string | null
     deviceId: string | null
     createdAt: Date | null
     updatedAt: Date | null
@@ -6932,6 +6940,10 @@ export namespace Prisma {
     isLate: number
     lateMinutes: number
     isAutoClosed: number
+    isManual: number
+    manualReason: number
+    registeredById: number
+    registeredByName: number
     deviceId: number
     createdAt: number
     updatedAt: number
@@ -6967,6 +6979,10 @@ export namespace Prisma {
     isLate?: true
     lateMinutes?: true
     isAutoClosed?: true
+    isManual?: true
+    manualReason?: true
+    registeredById?: true
+    registeredByName?: true
     deviceId?: true
     createdAt?: true
     updatedAt?: true
@@ -6988,6 +7004,10 @@ export namespace Prisma {
     isLate?: true
     lateMinutes?: true
     isAutoClosed?: true
+    isManual?: true
+    manualReason?: true
+    registeredById?: true
+    registeredByName?: true
     deviceId?: true
     createdAt?: true
     updatedAt?: true
@@ -7009,6 +7029,10 @@ export namespace Prisma {
     isLate?: true
     lateMinutes?: true
     isAutoClosed?: true
+    isManual?: true
+    manualReason?: true
+    registeredById?: true
+    registeredByName?: true
     deviceId?: true
     createdAt?: true
     updatedAt?: true
@@ -7117,6 +7141,10 @@ export namespace Prisma {
     isLate: boolean
     lateMinutes: number | null
     isAutoClosed: boolean
+    isManual: boolean
+    manualReason: string | null
+    registeredById: string | null
+    registeredByName: string | null
     deviceId: string | null
     createdAt: Date
     updatedAt: Date
@@ -7157,6 +7185,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: boolean
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: boolean
+    registeredById?: boolean
+    registeredByName?: boolean
     deviceId?: boolean
     createdAt?: boolean
     updatedAt?: boolean
@@ -7184,12 +7216,16 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: boolean
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: boolean
+    registeredById?: boolean
+    registeredByName?: boolean
     deviceId?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }
 
-  export type AttendanceRecordOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "companyId" | "employeeId" | "date" | "entrada" | "recesoInicio" | "recesoFin" | "salida" | "shiftId" | "earlyExit" | "earlyExitReason" | "overtimeMinutes" | "isLate" | "lateMinutes" | "isAutoClosed" | "deviceId" | "createdAt" | "updatedAt", ExtArgs["result"]["attendanceRecord"]>
+  export type AttendanceRecordOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "companyId" | "employeeId" | "date" | "entrada" | "recesoInicio" | "recesoFin" | "salida" | "shiftId" | "earlyExit" | "earlyExitReason" | "overtimeMinutes" | "isLate" | "lateMinutes" | "isAutoClosed" | "isManual" | "manualReason" | "registeredById" | "registeredByName" | "deviceId" | "createdAt" | "updatedAt", ExtArgs["result"]["attendanceRecord"]>
   export type AttendanceRecordInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     company?: boolean | CompanyDefaultArgs<ExtArgs>
     employee?: boolean | EmployeeDefaultArgs<ExtArgs>
@@ -7221,6 +7257,10 @@ export namespace Prisma {
       isLate: boolean
       lateMinutes: number | null
       isAutoClosed: boolean
+      isManual: boolean
+      manualReason: string | null
+      registeredById: string | null
+      registeredByName: string | null
       deviceId: string | null
       createdAt: Date
       updatedAt: Date
@@ -7612,6 +7652,10 @@ export namespace Prisma {
     readonly isLate: FieldRef<"AttendanceRecord", 'Boolean'>
     readonly lateMinutes: FieldRef<"AttendanceRecord", 'Int'>
     readonly isAutoClosed: FieldRef<"AttendanceRecord", 'Boolean'>
+    readonly isManual: FieldRef<"AttendanceRecord", 'Boolean'>
+    readonly manualReason: FieldRef<"AttendanceRecord", 'String'>
+    readonly registeredById: FieldRef<"AttendanceRecord", 'String'>
+    readonly registeredByName: FieldRef<"AttendanceRecord", 'String'>
     readonly deviceId: FieldRef<"AttendanceRecord", 'String'>
     readonly createdAt: FieldRef<"AttendanceRecord", 'DateTime'>
     readonly updatedAt: FieldRef<"AttendanceRecord", 'DateTime'>
@@ -21721,6 +21765,10 @@ export namespace Prisma {
     isLate: 'isLate',
     lateMinutes: 'lateMinutes',
     isAutoClosed: 'isAutoClosed',
+    isManual: 'isManual',
+    manualReason: 'manualReason',
+    registeredById: 'registeredById',
+    registeredByName: 'registeredByName',
     deviceId: 'deviceId',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
@@ -22033,6 +22081,9 @@ export namespace Prisma {
     companyId: 'companyId',
     employeeId: 'employeeId',
     earlyExitReason: 'earlyExitReason',
+    manualReason: 'manualReason',
+    registeredById: 'registeredById',
+    registeredByName: 'registeredByName',
     deviceId: 'deviceId'
   };
 
@@ -22826,6 +22877,10 @@ export namespace Prisma {
     isLate?: BoolFilter<"AttendanceRecord"> | boolean
     lateMinutes?: IntNullableFilter<"AttendanceRecord"> | number | null
     isAutoClosed?: BoolFilter<"AttendanceRecord"> | boolean
+    isManual?: BoolFilter<"AttendanceRecord"> | boolean
+    manualReason?: StringNullableFilter<"AttendanceRecord"> | string | null
+    registeredById?: StringNullableFilter<"AttendanceRecord"> | string | null
+    registeredByName?: StringNullableFilter<"AttendanceRecord"> | string | null
     deviceId?: StringNullableFilter<"AttendanceRecord"> | string | null
     createdAt?: DateTimeFilter<"AttendanceRecord"> | Date | string
     updatedAt?: DateTimeFilter<"AttendanceRecord"> | Date | string
@@ -22851,6 +22906,10 @@ export namespace Prisma {
     isLate?: SortOrder
     lateMinutes?: SortOrderInput | SortOrder
     isAutoClosed?: SortOrder
+    isManual?: SortOrder
+    manualReason?: SortOrderInput | SortOrder
+    registeredById?: SortOrderInput | SortOrder
+    registeredByName?: SortOrderInput | SortOrder
     deviceId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -22881,6 +22940,10 @@ export namespace Prisma {
     isLate?: BoolFilter<"AttendanceRecord"> | boolean
     lateMinutes?: IntNullableFilter<"AttendanceRecord"> | number | null
     isAutoClosed?: BoolFilter<"AttendanceRecord"> | boolean
+    isManual?: BoolFilter<"AttendanceRecord"> | boolean
+    manualReason?: StringNullableFilter<"AttendanceRecord"> | string | null
+    registeredById?: StringNullableFilter<"AttendanceRecord"> | string | null
+    registeredByName?: StringNullableFilter<"AttendanceRecord"> | string | null
     deviceId?: StringNullableFilter<"AttendanceRecord"> | string | null
     createdAt?: DateTimeFilter<"AttendanceRecord"> | Date | string
     updatedAt?: DateTimeFilter<"AttendanceRecord"> | Date | string
@@ -22906,6 +22969,10 @@ export namespace Prisma {
     isLate?: SortOrder
     lateMinutes?: SortOrderInput | SortOrder
     isAutoClosed?: SortOrder
+    isManual?: SortOrder
+    manualReason?: SortOrderInput | SortOrder
+    registeredById?: SortOrderInput | SortOrder
+    registeredByName?: SortOrderInput | SortOrder
     deviceId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -22935,6 +23002,10 @@ export namespace Prisma {
     isLate?: BoolWithAggregatesFilter<"AttendanceRecord"> | boolean
     lateMinutes?: IntNullableWithAggregatesFilter<"AttendanceRecord"> | number | null
     isAutoClosed?: BoolWithAggregatesFilter<"AttendanceRecord"> | boolean
+    isManual?: BoolWithAggregatesFilter<"AttendanceRecord"> | boolean
+    manualReason?: StringNullableWithAggregatesFilter<"AttendanceRecord"> | string | null
+    registeredById?: StringNullableWithAggregatesFilter<"AttendanceRecord"> | string | null
+    registeredByName?: StringNullableWithAggregatesFilter<"AttendanceRecord"> | string | null
     deviceId?: StringNullableWithAggregatesFilter<"AttendanceRecord"> | string | null
     createdAt?: DateTimeWithAggregatesFilter<"AttendanceRecord"> | Date | string
     updatedAt?: DateTimeWithAggregatesFilter<"AttendanceRecord"> | Date | string
@@ -24753,6 +24824,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
     company: CompanyCreateNestedOneWithoutAttendancesInput
@@ -24777,6 +24852,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     deviceId?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -24795,6 +24874,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     company?: CompanyUpdateOneRequiredWithoutAttendancesNestedInput
@@ -24819,6 +24902,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -24840,6 +24927,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     deviceId?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -24858,6 +24949,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -24878,6 +24973,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -26926,6 +27025,10 @@ export namespace Prisma {
     isLate?: SortOrder
     lateMinutes?: SortOrder
     isAutoClosed?: SortOrder
+    isManual?: SortOrder
+    manualReason?: SortOrder
+    registeredById?: SortOrder
+    registeredByName?: SortOrder
     deviceId?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -26953,6 +27056,10 @@ export namespace Prisma {
     isLate?: SortOrder
     lateMinutes?: SortOrder
     isAutoClosed?: SortOrder
+    isManual?: SortOrder
+    manualReason?: SortOrder
+    registeredById?: SortOrder
+    registeredByName?: SortOrder
     deviceId?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -26974,6 +27081,10 @@ export namespace Prisma {
     isLate?: SortOrder
     lateMinutes?: SortOrder
     isAutoClosed?: SortOrder
+    isManual?: SortOrder
+    manualReason?: SortOrder
+    registeredById?: SortOrder
+    registeredByName?: SortOrder
     deviceId?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -30829,6 +30940,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
     employee: EmployeeCreateNestedOneWithoutAttendancesInput
@@ -30851,6 +30966,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     deviceId?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -31612,6 +31731,10 @@ export namespace Prisma {
     isLate?: BoolFilter<"AttendanceRecord"> | boolean
     lateMinutes?: IntNullableFilter<"AttendanceRecord"> | number | null
     isAutoClosed?: BoolFilter<"AttendanceRecord"> | boolean
+    isManual?: BoolFilter<"AttendanceRecord"> | boolean
+    manualReason?: StringNullableFilter<"AttendanceRecord"> | string | null
+    registeredById?: StringNullableFilter<"AttendanceRecord"> | string | null
+    registeredByName?: StringNullableFilter<"AttendanceRecord"> | string | null
     deviceId?: StringNullableFilter<"AttendanceRecord"> | string | null
     createdAt?: DateTimeFilter<"AttendanceRecord"> | Date | string
     updatedAt?: DateTimeFilter<"AttendanceRecord"> | Date | string
@@ -32335,6 +32458,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
     company: CompanyCreateNestedOneWithoutAttendancesInput
@@ -32356,6 +32483,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     deviceId?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -33493,6 +33624,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
     company: CompanyCreateNestedOneWithoutAttendancesInput
@@ -33514,6 +33649,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     deviceId?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -36264,6 +36403,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
     company: CompanyCreateNestedOneWithoutAttendancesInput
@@ -36286,6 +36429,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
   }
@@ -37744,6 +37891,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     deviceId?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -38293,6 +38444,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     employee?: EmployeeUpdateOneRequiredWithoutAttendancesNestedInput
@@ -38315,6 +38470,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -38335,6 +38494,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -38730,6 +38893,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     deviceId?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -38811,6 +38978,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     company?: CompanyUpdateOneRequiredWithoutAttendancesNestedInput
@@ -38832,6 +39003,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -38851,6 +39026,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39072,6 +39251,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     deviceId?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -39120,6 +39303,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     company?: CompanyUpdateOneRequiredWithoutAttendancesNestedInput
@@ -39141,6 +39328,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39160,6 +39351,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39304,6 +39499,10 @@ export namespace Prisma {
     isLate?: boolean
     lateMinutes?: number | null
     isAutoClosed?: boolean
+    isManual?: boolean
+    manualReason?: string | null
+    registeredById?: string | null
+    registeredByName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
   }
@@ -39321,6 +39520,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     company?: CompanyUpdateOneRequiredWithoutAttendancesNestedInput
@@ -39343,6 +39546,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -39362,6 +39569,10 @@ export namespace Prisma {
     isLate?: BoolFieldUpdateOperationsInput | boolean
     lateMinutes?: NullableIntFieldUpdateOperationsInput | number | null
     isAutoClosed?: BoolFieldUpdateOperationsInput | boolean
+    isManual?: BoolFieldUpdateOperationsInput | boolean
+    manualReason?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredById?: NullableStringFieldUpdateOperationsInput | string | null
+    registeredByName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }

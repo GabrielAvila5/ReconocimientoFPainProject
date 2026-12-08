@@ -162,6 +162,51 @@ async function ensureEmployeeEnrichedColumns() {
 }
 
 /**
+ * Asegura la existencia de columnas para registro manual de asistencia en AttendanceRecord
+ * (isManual, manualReason, registeredById, registeredByName).
+ */
+async function ensureAttendanceManualColumns() {
+  try {
+    const columns = await basePrisma.$queryRawUnsafe(`
+      SELECT COLUMN_NAME 
+      FROM INFORMATION_SCHEMA.COLUMNS 
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'AttendanceRecord'
+    `);
+    const columnNames = Array.isArray(columns) ? columns.map(c => c.COLUMN_NAME) : [];
+
+    if (!columnNames.includes('isManual')) {
+      await basePrisma.$executeRawUnsafe(`
+        ALTER TABLE \`AttendanceRecord\` ADD COLUMN \`isManual\` TINYINT(1) NOT NULL DEFAULT 0
+      `);
+      console.log('[DB Migration] Added isManual column to AttendanceRecord table');
+    }
+
+    if (!columnNames.includes('manualReason')) {
+      await basePrisma.$executeRawUnsafe(`
+        ALTER TABLE \`AttendanceRecord\` ADD COLUMN \`manualReason\` TEXT NULL
+      `);
+      console.log('[DB Migration] Added manualReason column to AttendanceRecord table');
+    }
+
+    if (!columnNames.includes('registeredById')) {
+      await basePrisma.$executeRawUnsafe(`
+        ALTER TABLE \`AttendanceRecord\` ADD COLUMN \`registeredById\` VARCHAR(191) NULL
+      `);
+      console.log('[DB Migration] Added registeredById column to AttendanceRecord table');
+    }
+
+    if (!columnNames.includes('registeredByName')) {
+      await basePrisma.$executeRawUnsafe(`
+        ALTER TABLE \`AttendanceRecord\` ADD COLUMN \`registeredByName\` VARCHAR(191) NULL
+      `);
+      console.log('[DB Migration] Added registeredByName column to AttendanceRecord table');
+    }
+  } catch (err) {
+    console.warn('[DB Migration] Aviso en verificación de columnas AttendanceRecord:', err.message);
+  }
+}
+
+/**
  * Calcula la próxima fecha de cobro de licencia a partir de una fecha base y un ciclo.
  * @param {Date|string} fromDate - Fecha base
  * @param {string} cycle - 'MENSUAL' | 'TRIMESTRAL' | 'SEMESTRAL' | 'ANUAL'
@@ -195,5 +240,6 @@ function calculateNextBillingDate(fromDate = new Date(), cycle = 'MENSUAL') {
 module.exports = {
   ensureCompanyBillingColumns,
   ensureEmployeeEnrichedColumns,
+  ensureAttendanceManualColumns,
   calculateNextBillingDate
 };

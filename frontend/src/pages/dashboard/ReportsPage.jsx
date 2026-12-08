@@ -1133,8 +1133,8 @@ const ReportsPage = () => {
         c.billingPhone || 'No asignado'
       ]);
     } else if (activeTab === 'asistencia') {
-      headers = ['Empleado', 'Departamento', 'Fecha', 'Entrada Real', 'Salida Real', 'Salida Esperada', 'Horas Trabajadas', 'Horas Extra', 'Estado Asistencia'];
-      rows = filteredAttTable.map(r => [r.empleado, r.departamento, r.fecha, r.entrada, r.salida, r.horaEsperadaSalida, r.horasTrabajadas || '0', r.horasExtra ? `Sí (${+(r.overtimeMinutes / 60).toFixed(1)}h)` : 'No', r.estadoAsistencia]);
+      headers = ['Empleado', 'Departamento', 'Fecha', 'Entrada Real', 'Salida Real', 'Salida Esperada', 'Horas Trabajadas', 'Horas Extra', 'Estado Asistencia', 'Método'];
+      rows = filteredAttTable.map(r => [r.empleado, r.departamento, r.fecha, r.entrada, r.salida, r.horaEsperadaSalida, r.horasTrabajadas || '0', r.horasExtra ? `Sí (${+(r.overtimeMinutes / 60).toFixed(1)}h)` : 'No', r.estadoAsistencia, r.isManual ? `${r.metodo}${r.manualReason ? ` - ${r.manualReason}` : ''}` : (r.metodo || 'Facial')]);
     } else if (activeTab === 'descansos') {
       headers = ['Empleado', 'Departamento', 'Fecha', 'Inicio Descanso', 'Fin Descanso', 'Duración Real', 'Duración Esperada', 'Estado'];
       rows = filteredBreakTable.map(r => [
@@ -1937,7 +1937,25 @@ const ReportsPage = () => {
                             {getInitials(row.empleado)}
                           </div>
                           <div>
-                            <span style={{ color: COLORS.text, fontWeight: 500 }}>{row.empleado}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                              <span style={{ color: COLORS.text, fontWeight: 500 }}>{row.empleado}</span>
+                              {row.isManual && (
+                                <span
+                                  title={row.manualReason ? `Registro manual (${row.registeredByName || 'Admin'}): ${row.manualReason}` : 'Registro manual'}
+                                  style={{
+                                    fontSize: '0.68rem',
+                                    fontWeight: 600,
+                                    padding: '1px 6px',
+                                    borderRadius: '999px',
+                                    background: 'rgba(168, 85, 247, 0.15)',
+                                    border: '1px solid rgba(168, 85, 247, 0.35)',
+                                    color: '#c084fc'
+                                  }}
+                                >
+                                  Manual
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -2159,7 +2177,25 @@ const ReportsPage = () => {
                             {getInitials(row.empleado)}
                           </div>
                           <div>
-                            <span style={{ color: COLORS.text, fontWeight: 500 }}>{row.empleado}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                              <span style={{ color: COLORS.text, fontWeight: 500 }}>{row.empleado}</span>
+                              {row.isManual && (
+                                <span
+                                  title={row.manualReason ? `Registro manual (${row.registeredByName || 'Admin'}): ${row.manualReason}` : 'Registro manual'}
+                                  style={{
+                                    fontSize: '0.68rem',
+                                    fontWeight: 600,
+                                    padding: '1px 6px',
+                                    borderRadius: '999px',
+                                    background: 'rgba(168, 85, 247, 0.15)',
+                                    border: '1px solid rgba(168, 85, 247, 0.35)',
+                                    color: '#c084fc'
+                                  }}
+                                >
+                                  Manual
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>

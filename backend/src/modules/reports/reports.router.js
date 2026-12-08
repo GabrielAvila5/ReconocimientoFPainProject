@@ -598,6 +598,9 @@ router.get('/attendance-consolidated', async (req, res) => {
         recesoFin: true,
         isLate: true,
         earlyExit: true,
+        isManual: true,
+        manualReason: true,
+        registeredByName: true,
         shift: {
           select: { id: true, startTime: true, endTime: true, tolerance: true, breakStartTime: true, breakEndTime: true }
         },
@@ -694,6 +697,10 @@ router.get('/attendance-consolidated', async (req, res) => {
         horasExtra,
         overtimeMinutes,
         lateDepartureWithoutOvertime,
+        isManual: !!att.isManual,
+        manualReason: att.manualReason || null,
+        registeredByName: att.registeredByName || null,
+        metodo: att.isManual ? `Manual (${att.registeredByName || 'Admin'})` : 'Facial',
         eventos: dayEvents.map(e => ({
           type: e.type,
           minutes: e.minutes,

@@ -205,6 +205,10 @@ exports.Prisma.AttendanceRecordScalarFieldEnum = {
   isLate: 'isLate',
   lateMinutes: 'lateMinutes',
   isAutoClosed: 'isAutoClosed',
+  isManual: 'isManual',
+  manualReason: 'manualReason',
+  registeredById: 'registeredById',
+  registeredByName: 'registeredByName',
   deviceId: 'deviceId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -457,6 +461,9 @@ exports.Prisma.AttendanceRecordOrderByRelevanceFieldEnum = {
   companyId: 'companyId',
   employeeId: 'employeeId',
   earlyExitReason: 'earlyExitReason',
+  manualReason: 'manualReason',
+  registeredById: 'registeredById',
+  registeredByName: 'registeredByName',
   deviceId: 'deviceId'
 };
 

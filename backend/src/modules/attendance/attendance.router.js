@@ -2,11 +2,14 @@ const express = require('express');
 const router = express.Router();
 const requireApiKey = require('../../middlewares/requireApiKey');
 const requireJwt = require('../../middlewares/requireJwt');
+const { requireAuth, requireRole } = require('../auth/auth.middleware');
+const { getTenantContext } = require('../../middlewares/tenantContext');
 const prisma = require('../../utils/prisma');
 const { euclideanDistance, syncFaceCache } = require('../../utils/faceMath');
 const { getStartOfDay, getTzParts, DEFAULT_TZ } = require('../../utils/timeUtils');
 const { getShiftForDate, findMatchingHoliday } = require('../../utils/shiftUtils');
-const { getCompanyAttendanceRangeStatus } = require('../../utils/statusUtils');
+const { getCompanyAttendanceRangeStatus, evaluateEmployeeDayStatus, persistDayStatusSnapshot } = require('../../utils/statusUtils');
+const { buildManualAttendanceTimestamps, evaluateEntryLateness } = require('../../utils/attendanceUtils');
 const { processAutoCheckout } = require('../../jobs/attendanceCron');
 
 // ============================================
@@ -245,7 +248,7 @@ router.post('/register', requireApiKey, async (req, res) => {
       // Validar pertenencia del empleado a la empresa del dispositivo
       const targetEmployee = await prisma.employee.findUnique({
         where: { id: employeeId },
-        select: { id: true, companyId: true, firstName: true, lastName: true, identifier: true }
+        select: { id: true, companyId: true, departmentId: true, firstName: true, lastName: true, identifier: true }
       });
 
       if (!targetEmployee) {
@@ -276,72 +279,23 @@ router.post('/register', requireApiKey, async (req, res) => {
       if (action === 'entrada') {
         if (record && record.entrada) return res.status(400).json({ error: 'Ya tiene entrada registrada' });
 
-        let isLate = false;
-        let lateMinutes = null;
-        let resolvedShiftId = null;
-
-        let targetShift = null;
-        if (shiftId && shiftId !== -1) {
-          targetShift = await prisma.shift.findUnique({ where: { id: shiftId } });
-          resolvedShiftId = shiftId;
-        } else {
-          // Resolver turno asignado al empleado o departamento
-          const empWithShift = await prisma.employee.findUnique({
-            where: { id: employeeId },
-            include: {
-              shifts: { include: { shift: true } },
-              department: { include: { shifts: { include: { shift: true } } } }
-            }
-          });
-          targetShift = empWithShift?.shifts?.[0]?.shift || empWithShift?.department?.shifts?.[0]?.shift || null;
-          resolvedShiftId = targetShift?.id || null;
-        }
-
-        const shiftInfo = getShiftForDate(targetShift, now, tz, settings);
-
-        // Verificar festivo oficial
-        const holidays = await prisma.companyHoliday.findMany({
-          where: { companyId, date: startOfDay }
+        const {
+          resolvedShiftId,
+          isLate,
+          lateMinutes,
+          isRestDayWork,
+          isHolidayWork
+        } = await evaluateEntryLateness({
+          prismaClient: prisma,
+          employeeId,
+          companyId,
+          entradaDate: now,
+          startOfDay,
+          shiftId,
+          settings,
+          tz,
+          employeeDepartmentId: targetEmployee.departmentId ?? null
         });
-        const matchingHoliday = findMatchingHoliday(holidays, now, targetEmployee.departmentId, tz);
-
-        let isRestDayWork = false;
-        let isHolidayWork = false;
-
-        if (matchingHoliday) {
-          isHolidayWork = true;
-          isLate = false;
-          lateMinutes = null;
-        } else if (!shiftInfo.isWorkDay) {
-          isRestDayWork = true;
-          isLate = false;
-          lateMinutes = null;
-        } else {
-          // Día laboral: calcular retardo
-          const nowParts = getTzParts(now, tz);
-          const nowTotalMins = nowParts.totalMinutes;
-
-          const [shiftHour, shiftMinute] = (shiftInfo.startTime || '09:00').split(':').map(Number);
-          let expectedTotalMins = shiftHour * 60 + shiftMinute;
-
-          const lateEvent = await prisma.eventRequest.findFirst({
-            where: { employeeId, date: startOfDay, type: 'LATE_ARRIVAL', status: 'ACTIVE' },
-            orderBy: { createdAt: 'desc' }
-          });
-
-          if (lateEvent && lateEvent.startTime) {
-            const evParts = getTzParts(new Date(lateEvent.startTime), tz);
-            expectedTotalMins = evParts.totalMinutes;
-          }
-
-          const tolerance = shiftInfo.tolerance !== null ? shiftInfo.tolerance : (settings?.latenessToleranceMin ?? 15);
-          const diffMins = nowTotalMins - expectedTotalMins;
-
-          if (diffMins > tolerance) {
-            isLate = true;
-            lateMinutes = diffMins;
-          }
-        }
 
         if (!record) {
           record = await prisma.attendanceRecord.create({
@@ -547,6 +501,205 @@ router.get('/status-range', requireJwt, async (req, res) => {
   } catch (error) {
     console.error('Error fetching attendance status range:', error);
     res.status(500).json({ error: 'Error al consultar estado de asistencias' });
+  }
+});
+
+// Registrar o completar asistencia manualmente desde el Dashboard (ej. cirugía ocular, falla biométrica)
+router.post('/manual', requireAuth, requireRole(['SUPER_ADMIN', 'CORPORATE_ADMIN', 'ADMIN', 'SUPERVISOR']), async (req, res) => {
+  try {
+    const ctx = getTenantContext();
+    const companyId = ctx?.companyId || req.user?.companyId;
+
+    if (!companyId) {
+      return res.status(400).json({ error: 'Se requiere contexto de empresa (tenant) para registrar asistencia manual.' });
+    }
+
+    const {
+      employeeId,
+      date,
+      entradaTime,
+      salidaTime,
+      recesoInicioTime,
+      recesoFinTime,
+      salidaNextDay = false,
+      shiftId = null,
+      reason
+    } = req.body;
+
+    if (!employeeId || !date) {
+      return res.status(400).json({ error: 'employeeId y date son obligatorios.' });
+    }
+
+    if (!reason || typeof reason !== 'string' || reason.trim().length < 3) {
+      return res.status(400).json({ error: 'Debes indicar un motivo válido de al menos 3 caracteres.' });
+    }
+
+    const targetEmployee = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      include: {
+        shifts: { include: { shift: true } },
+        department: {
+          include: { shifts: { include: { shift: true } } }
+        }
+      }
+    });
+
+    if (!targetEmployee) {
+      return res.status(404).json({ error: 'Empleado no encontrado en esta empresa.' });
+    }
+
+    const settings = await prisma.systemSettings.findFirst({
+      where: { companyId }
+    });
+    const tz = settings?.timezone || DEFAULT_TZ;
+
+    const existingRecord = await prisma.attendanceRecord.findFirst({
+      where: {
+        employeeId,
+        date: new Date(`${date}T00:00:00.000Z`)
+      }
+    });
+
+    const parsed = buildManualAttendanceTimestamps({
+      date,
+      entradaTime,
+      salidaTime,
+      recesoInicioTime,
+      recesoFinTime,
+      salidaNextDay: Boolean(salidaNextDay),
+      timeZone: tz,
+      existingRecord
+    });
+
+    if (parsed.error) {
+      return res.status(400).json({ error: parsed.error });
+    }
+
+    const effectiveShiftId = shiftId && shiftId !== -1 ? shiftId : (existingRecord?.shiftId || null);
+    const {
+      resolvedShiftId,
+      targetShift,
+      isLate,
+      lateMinutes
+    } = await evaluateEntryLateness({
+      prismaClient: prisma,
+      employeeId,
+      companyId,
+      entradaDate: parsed.entrada,
+      startOfDay: parsed.startOfDay,
+      shiftId: effectiveShiftId,
+      settings,
+      tz,
+      employeeDepartmentId: targetEmployee.departmentId ?? null
+    });
+
+    const trimmedReason = reason.trim();
+    const adminName = req.user.name || req.user.email || 'Administrador';
+
+    const recordData = {
+      entrada: parsed.entrada,
+      salida: parsed.salida,
+      recesoInicio: parsed.recesoInicio,
+      recesoFin: parsed.recesoFin,
+      shiftId: resolvedShiftId,
+      isLate,
+      lateMinutes,
+      isAutoClosed: parsed.salida ? false : (existingRecord?.isAutoClosed ?? false),
+      isManual: true,
+      manualReason: trimmedReason,
+      registeredById: req.user.id,
+      registeredByName: adminName
+    };
+
+    let savedRecord;
+    if (existingRecord) {
+      savedRecord = await prisma.attendanceRecord.update({
+        where: { id: existingRecord.id },
+        data: recordData,
+        include: {
+          employee: { include: { department: true } },
+          shift: true
+        }
+      });
+    } else {
+      savedRecord = await prisma.attendanceRecord.create({
+        data: {
+          companyId,
+          employeeId,
+          date: parsed.startOfDay,
+          deviceId: null,
+          ...recordData
+        },
+        include: {
+          employee: { include: { department: true } },
+          shift: true
+        }
+      });
+    }
+
+    // Sincronizar snapshot AttendanceDayStatus si ya existía (ej. marcado como FALTA ayer) o es día pasado
+    const existingSnapshot = await prisma.attendanceDayStatus.findFirst({
+      where: { companyId, employeeId, date: parsed.startOfDay }
+    });
+    const todayStart = getStartOfDay(new Date(), tz);
+    if (existingSnapshot || parsed.startOfDay.getTime() < todayStart.getTime()) {
+      const [holidays, empEvents] = await Promise.all([
+        prisma.companyHoliday.findMany({ where: { companyId, date: parsed.startOfDay } }),
+        prisma.eventRequest.findMany({
+          where: {
+            companyId,
+            employeeId,
+            status: 'ACTIVE',
+            OR: [
+              { date: parsed.startOfDay },
+              { date: { lte: parsed.startOfDay }, dateTo: { gte: parsed.startOfDay } }
+            ]
+          }
+        })
+      ]);
+
+      const assignedShift = targetShift || targetEmployee.shifts?.[0]?.shift || targetEmployee.department?.shifts?.[0]?.shift || null;
+      const dayEval = evaluateEmployeeDayStatus({
+        employee: targetEmployee,
+        shift: assignedShift,
+        attendanceRecord: savedRecord,
+        events: empEvents,
+        holidays,
+        date: parsed.startOfDay,
+        timeZone: tz,
+        settings
+      });
+
+      await persistDayStatusSnapshot(prisma, {
+        companyId,
+        employeeId,
+        date: parsed.startOfDay,
+        statusData: dayEval,
+        lastModifiedById: req.user.id,
+        lastModifiedReason: `Asistencia manual: ${trimmedReason}`
+      });
+    }
+
+    await prisma.adminAuditLog.create({
+      data: {
+        companyId,
+        action: existingRecord ? 'UPDATE_MANUAL_ATTENDANCE' : 'CREATE_MANUAL_ATTENDANCE',
+        performedById: req.user.id,
+        performedByName: adminName,
+        targetName: `${targetEmployee.firstName} ${targetEmployee.lastName}`.trim(),
+        targetEmail: `${date} | ${trimmedReason}`.slice(0, 190)
+      }
+    }).catch(err => console.warn('[Attendance Manual] Error registrando auditoría:', err.message));
+
+    return res.status(existingRecord ? 200 : 201).json({
+      message: existingRecord
+        ? 'Registro de asistencia actualizado manualmente.'
+        : 'Asistencia manual registrada exitosamente.',
+      record: savedRecord
+    });
+  } catch (error) {
+    console.error('Error in POST /attendance/manual:', error);
+    return res.status(500).json({ error: 'Error al registrar asistencia manual' });
   }
 });
 

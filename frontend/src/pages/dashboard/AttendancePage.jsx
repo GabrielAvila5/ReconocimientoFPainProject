@@ -28,8 +28,14 @@ import {
   Users,
   FileSpreadsheet,
   CalendarDays,
-  Layers
+  Layers,
+  UserCheck,
+  Edit3
 } from 'lucide-react';
+import { toast } from 'sonner';
+import api from '../../utils/api';
+import { useAuth } from '../../contexts/AuthContext';
+import EmployeeSearchSelect from '../../components/EmployeeSearchSelect';
 
 // --- Helpers de Fecha y Períodos (con soporte estricto de Zona Horaria Local) ---
 const getLocalDateString = (date = new Date()) => {
@@ -144,6 +150,9 @@ const getPeriodLabel = (periodType, refDate) => {
 };
 
 const AttendancePage = () => {
+  const { user } = useAuth();
+  const canRegisterManual = ['SUPER_ADMIN', 'CORPORATE_ADMIN', 'ADMIN', 'SUPERVISOR'].includes(user?.role);
+
   const [settings, setSettings] = useState(null);
   
   // Selector de Período de Visualización: 'day' | 'week' | 'month' | 'year'
@@ -171,6 +180,9 @@ const AttendancePage = () => {
 
   // Estado para Modal de Exportación Avanzada
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+
+  // Estado para Modal de Asistencia Manual
+  const [manualModalContext, setManualModalContext] = useState(null);
 
   // Cálculo del rango activo
   const activeRange = useMemo(() => {
@@ -287,13 +299,18 @@ const AttendancePage = () => {
         horaSalida: salidaTime || '—',
         rawEntrada: record.entrada,
         rawSalida: record.salida,
+        rawRecesoInicio: record.recesoInicio,
+        rawRecesoFin: record.recesoFin,
         lateMinutes,
         isLate: !!record.isLate,
         isAutoClosed: record.isAutoClosed || false,
+        isManual: !!record.isManual,
+        manualReason: record.manualReason || null,
+        registeredByName: record.registeredByName || null,
         tipo: tipoStr,
         puntualidad,
         departamento: employee.department?.name || 'Sin departamento',
-        metodo: 'Facial - CAM 01',
+        metodo: record.isManual ? `Manual (${record.registeredByName || 'Admin'})` : 'Facial - CAM 01',
       });
     });
     
@@ -718,6 +735,36 @@ const AttendancePage = () => {
             <RefreshCw size={15} className={loading ? "spin-animation" : ""} />
             Actualizar
           </button>
+
+          {/* Botón Registro Manual (Admin / Supervisor) */}
+          {canRegisterManual && (
+            <button
+              type="button"
+              onClick={() => setManualModalContext({
+                employee: null,
+                date: period === 'day' ? referenceDate : getTodayString(),
+                existingRecord: null
+              })}
+              disabled={loading}
+              style={{
+                background: 'rgba(16, 185, 129, 0.14)',
+                border: '1px solid rgba(16, 185, 129, 0.4)',
+                color: '#34d399',
+                borderRadius: '8px',
+                padding: '0.65rem 1.1rem',
+                fontSize: '0.88rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                transition: 'all 0.2s'
+              }}
+              title="Registrar o completar asistencia manualmente (ej. cirugía ocular, parche, falla de lector)"
+            >
+              <UserCheck size={16} /> Registro Manual
+            </button>
+          )}
 
           {/* Botón Principal para Exportar Reporte */}
           <button 
@@ -1552,7 +1599,67 @@ const AttendancePage = () => {
                         <div style={{ color: '#e4e4e7', fontSize: '0.85rem' }}>{record.departamento}</div>
                       </td>
                       <td style={{ ...tdStyle, color: '#a1a1aa', fontSize: '0.82rem' }}>
-                        {record.metodo}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <div>
+                            {record.isManual ? (
+                              <div>
+                                <span
+                                  title={record.manualReason ? `Motivo: ${record.manualReason}` : 'Registro manual'}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.3rem',
+                                    padding: '2px 8px',
+                                    borderRadius: '999px',
+                                    background: 'rgba(168, 85, 247, 0.14)',
+                                    border: '1px solid rgba(168, 85, 247, 0.35)',
+                                    color: '#c084fc',
+                                    fontSize: '0.73rem',
+                                    fontWeight: 600
+                                  }}
+                                >
+                                  <UserCheck size={12} /> Manual ({record.registeredByName || 'Admin'})
+                                </span>
+                                {record.manualReason && (
+                                  <div style={{ fontSize: '0.72rem', color: '#a1a1aa', marginTop: '3px', maxWidth: '210px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={record.manualReason}>
+                                    {record.manualReason}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span>{record.metodo}</span>
+                            )}
+                          </div>
+
+                          {canRegisterManual && (record.puntualidad === 'Falta' || record.tipo === 'Sin salida' || record.isManual) && (
+                            <button
+                              type="button"
+                              onClick={() => setManualModalContext({
+                                employee: record.employee,
+                                date: record.date,
+                                existingRecord: record.rawEntrada ? record : null
+                              })}
+                              style={{
+                                background: 'rgba(255, 255, 255, 0.05)',
+                                border: '1px solid #3f3f46',
+                                color: '#e4e4e7',
+                                borderRadius: '6px',
+                                padding: '0.28rem 0.55rem',
+                                fontSize: '0.73rem',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                whiteSpace: 'nowrap'
+                              }}
+                              title={record.puntualidad === 'Falta' ? 'Registrar asistencia manual para este día' : record.tipo === 'Sin salida' ? 'Completar hora de salida manualmente' : 'Editar registro manual'}
+                            >
+                              <Edit3 size={12} />
+                              {record.puntualidad === 'Falta' ? 'Registrar' : record.tipo === 'Sin salida' ? 'Completar' : 'Editar'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )
@@ -1593,6 +1700,21 @@ const AttendancePage = () => {
           onDirectExport={() => {
             exportToCSV();
             setIsExportModalOpen(false);
+          }}
+        />
+      )}
+
+      {/* Modal de Registro Manual de Asistencia */}
+      {manualModalContext && (
+        <ManualAttendanceModal
+          initialEmployee={manualModalContext.employee}
+          initialDate={manualModalContext.date}
+          initialExistingRecord={manualModalContext.existingRecord}
+          loadedAttendance={attendance}
+          onClose={() => setManualModalContext(null)}
+          onSuccess={() => {
+            setManualModalContext(null);
+            fetchData();
           }}
         />
       )}
@@ -2122,7 +2244,7 @@ const AttendanceExportModal = ({
             tipo: tipoStr,
             puntualidad,
             departamento: rec.employee?.department?.name || 'Sin departamento',
-            metodo: 'Facial - CAM 01'
+            metodo: rec.isManual ? `Manual (${rec.registeredByName || 'Admin'})` : 'Facial - CAM 01'
           });
         });
 
@@ -2534,6 +2656,454 @@ const AttendanceExportModal = ({
           </button>
         </div>
 
+      </div>
+    </div>
+  );
+};
+
+const MANUAL_REASON_PRESETS = [
+  'Cirugía ocular / Parche temporal',
+  'Lesión o vendaje facial',
+  'Falla temporal de cámara o kiosko',
+  'Olvido de checada'
+];
+
+const formatIsoToHHMM = (isoVal) => {
+  if (!isoVal) return '';
+  const d = new Date(isoVal);
+  if (isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+// --- Modal de Registro Manual de Asistencia ---
+const ManualAttendanceModal = ({
+  initialEmployee = null,
+  initialDate = getTodayString(),
+  initialExistingRecord = null,
+  loadedAttendance = [],
+  onClose,
+  onSuccess
+}) => {
+  const [selectedEmp, setSelectedEmp] = useState(initialEmployee);
+  const [date, setDate] = useState(initialDate || getTodayString());
+  const [entradaTime, setEntradaTime] = useState(
+    initialExistingRecord?.rawEntrada ? formatIsoToHHMM(initialExistingRecord.rawEntrada) : ''
+  );
+  const [salidaTime, setSalidaTime] = useState(
+    initialExistingRecord?.rawSalida ? formatIsoToHHMM(initialExistingRecord.rawSalida) : ''
+  );
+  const [recesoInicioTime, setRecesoInicioTime] = useState(
+    initialExistingRecord?.rawRecesoInicio ? formatIsoToHHMM(initialExistingRecord.rawRecesoInicio) : ''
+  );
+  const [recesoFinTime, setRecesoFinTime] = useState(
+    initialExistingRecord?.rawRecesoFin ? formatIsoToHHMM(initialExistingRecord.rawRecesoFin) : ''
+  );
+  const [salidaNextDay, setSalidaNextDay] = useState(false);
+  const [showBreaks, setShowBreaks] = useState(
+    Boolean(initialExistingRecord?.rawRecesoInicio || initialExistingRecord?.rawRecesoFin)
+  );
+  const [reason, setReason] = useState(initialExistingRecord?.manualReason || '');
+  const [existingRecord, setExistingRecord] = useState(initialExistingRecord);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Detectar si ya existe registro para el empleado + fecha seleccionados
+  useEffect(() => {
+    let active = true;
+    if (!selectedEmp?.id || !date) {
+      setExistingRecord(null);
+      return;
+    }
+
+    const matchLoaded = (loadedAttendance || []).find(r => {
+      const rDate = r.date ? (typeof r.date === 'string' ? r.date.split('T')[0] : getLocalDateString(new Date(r.date))) : '';
+      return r.employeeId === selectedEmp.id && rDate === date;
+    });
+
+    if (matchLoaded) {
+      setExistingRecord(matchLoaded);
+      if (matchLoaded.entrada) setEntradaTime(formatIsoToHHMM(matchLoaded.entrada));
+      if (matchLoaded.salida) setSalidaTime(formatIsoToHHMM(matchLoaded.salida));
+      if (matchLoaded.recesoInicio) {
+        setRecesoInicioTime(formatIsoToHHMM(matchLoaded.recesoInicio));
+        setShowBreaks(true);
+      }
+      if (matchLoaded.recesoFin) {
+        setRecesoFinTime(formatIsoToHHMM(matchLoaded.recesoFin));
+        setShowBreaks(true);
+      }
+      if (matchLoaded.manualReason && !reason) setReason(matchLoaded.manualReason);
+      return;
+    }
+
+    // Si no está en la vista actual, consultar al servidor para esa fecha puntual
+    (async () => {
+      try {
+        const res = await api.get(`/attendance?startDate=${date}&endDate=${date}`);
+        if (!active) return;
+        const recs = res.data?.records || [];
+        const found = recs.find(r => r.employeeId === selectedEmp.id) || null;
+        setExistingRecord(found);
+        if (found) {
+          if (found.entrada) setEntradaTime(formatIsoToHHMM(found.entrada));
+          if (found.salida) setSalidaTime(formatIsoToHHMM(found.salida));
+          if (found.recesoInicio) {
+            setRecesoInicioTime(formatIsoToHHMM(found.recesoInicio));
+            setShowBreaks(true);
+          }
+          if (found.recesoFin) {
+            setRecesoFinTime(formatIsoToHHMM(found.recesoFin));
+            setShowBreaks(true);
+          }
+          if (found.manualReason) setReason(found.manualReason);
+        }
+      } catch {
+        // Ignorar errores silenciosamente al pre-cargar
+      }
+    })();
+
+    return () => { active = false; };
+  }, [selectedEmp?.id, date]);
+
+  const empShift = selectedEmp?.shifts?.[0]?.shift || selectedEmp?.department?.shifts?.[0]?.shift || null;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedEmp?.id) {
+      toast.error('Debes seleccionar un colaborador.');
+      return;
+    }
+    if (!date) {
+      toast.error('Debes seleccionar una fecha.');
+      return;
+    }
+    const hasExistingEntrada = Boolean(existingRecord?.entrada || existingRecord?.rawEntrada);
+    if (!entradaTime && !hasExistingEntrada) {
+      toast.error('La hora de entrada es obligatoria.');
+      return;
+    }
+    if (!reason || reason.trim().length < 3) {
+      toast.error('Indica el motivo del registro manual (mínimo 3 caracteres).');
+      return;
+    }
+    if (entradaTime && salidaTime && !salidaNextDay && salidaTime < entradaTime) {
+      toast.error('La hora de salida no puede ser menor que la hora de entrada (marca "Salida al día siguiente" si es turno nocturno).');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const res = await api.post('/attendance/manual', {
+        employeeId: selectedEmp.id,
+        date,
+        entradaTime: entradaTime || undefined,
+        salidaTime: salidaTime || undefined,
+        recesoInicioTime: showBreaks && recesoInicioTime ? recesoInicioTime : undefined,
+        recesoFinTime: showBreaks && recesoFinTime ? recesoFinTime : undefined,
+        salidaNextDay,
+        shiftId: empShift?.id || null,
+        reason: reason.trim()
+      });
+      toast.success(res.data?.message || 'Asistencia manual guardada correctamente.');
+      onSuccess();
+    } catch (err) {
+      toast.error(err.response?.data?.error || err.message || 'Error al registrar asistencia manual');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
+      <div
+        className="modal-content page-glow fade-in-up"
+        onClick={e => e.stopPropagation()}
+        style={{
+          maxWidth: '580px',
+          width: '95%',
+          padding: '1.75rem',
+          borderRadius: '20px',
+          border: '1px solid rgba(16, 185, 129, 0.35)',
+          boxShadow: '0 20px 50px rgba(0,0,0,0.85), 0 0 30px rgba(16, 185, 129, 0.1)',
+          background: '#18181b',
+          maxHeight: '92vh',
+          overflowY: 'auto'
+        }}
+      >
+        {/* Header */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.35rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <div style={{
+              width: '46px',
+              height: '46px',
+              borderRadius: '12px',
+              background: 'rgba(16, 185, 129, 0.12)',
+              border: '1px solid rgba(16, 185, 129, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#34d399'
+            }}>
+              <UserCheck size={22} />
+            </div>
+            <div>
+              <h3 style={{ margin: 0, color: '#fff', fontSize: '1.22rem', fontWeight: 700 }}>
+                {existingRecord ? 'Completar / Editar Asistencia Manual' : 'Registrar Asistencia Manual'}
+              </h3>
+              <p style={{ margin: '0.22rem 0 0 0', color: '#a1a1aa', fontSize: '0.82rem' }}>
+                Para casos excepcionales (cirugía ocular, parche, vendaje o falla temporal del lector).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ background: 'transparent', border: 'none', color: '#a1a1aa', cursor: 'pointer' }}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          {/* Colaborador */}
+          <div>
+            <label style={{ display: 'block', color: '#e4e4e7', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.45rem' }}>
+              Colaborador <span style={{ color: '#ef4444' }}>*</span>
+            </label>
+            <EmployeeSearchSelect
+              selectedEmp={selectedEmp}
+              onSelect={setSelectedEmp}
+              required
+            />
+            {empShift && (
+              <div style={{
+                marginTop: '0.45rem',
+                padding: '0.45rem 0.75rem',
+                background: 'rgba(59, 130, 246, 0.1)',
+                border: '1px solid rgba(59, 130, 246, 0.25)',
+                borderRadius: '8px',
+                fontSize: '0.78rem',
+                color: '#93c5fd',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem'
+              }}>
+                <Clock size={14} />
+                <span>Turno asignado: <strong>{empShift.name}</strong> ({empShift.startTime} — {empShift.endTime})</span>
+              </div>
+            )}
+          </div>
+
+          {/* Banner si ya existe registro en esa fecha */}
+          {existingRecord && (
+            <div style={{
+              background: 'rgba(249, 115, 22, 0.08)',
+              border: '1px solid rgba(249, 115, 22, 0.3)',
+              borderRadius: '10px',
+              padding: '0.7rem 0.9rem',
+              fontSize: '0.8rem',
+              color: '#fed7aa',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.55rem'
+            }}>
+              <AlertCircle size={16} style={{ color: '#f97316', flexShrink: 0 }} />
+              <span>
+                Ya existe un registro para esta fecha. Los cambios actualizarán el registro existente y lo marcarán con trazabilidad manual.
+              </span>
+            </div>
+          )}
+
+          {/* Fecha y Horarios */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.85rem' }}>
+            <div>
+              <label style={{ display: 'block', color: '#e4e4e7', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.4rem' }}>
+                Fecha <span style={{ color: '#ef4444' }}>*</span>
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                style={{ ...inputStyle, padding: '0.62rem 0.75rem', fontSize: '0.88rem' }}
+                required
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', color: '#e4e4e7', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.4rem' }}>
+                Hora de Entrada {!existingRecord && <span style={{ color: '#ef4444' }}>*</span>}
+              </label>
+              <input
+                type="time"
+                value={entradaTime}
+                onChange={(e) => setEntradaTime(e.target.value)}
+                style={{ ...inputStyle, padding: '0.62rem 0.75rem', fontSize: '0.88rem' }}
+                required={!existingRecord}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', color: '#e4e4e7', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.4rem' }}>
+                Hora de Salida <span style={{ color: '#71717a', fontWeight: 400 }}>(Opcional)</span>
+              </label>
+              <input
+                type="time"
+                value={salidaTime}
+                onChange={(e) => setSalidaTime(e.target.value)}
+                style={{ ...inputStyle, padding: '0.62rem 0.75rem', fontSize: '0.88rem' }}
+              />
+            </div>
+          </div>
+
+          {/* Opción turno nocturno */}
+          {salidaTime && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#a1a1aa', fontSize: '0.8rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={salidaNextDay}
+                onChange={(e) => setSalidaNextDay(e.target.checked)}
+              />
+              <span>La salida corresponde al día siguiente (turno nocturno)</span>
+            </label>
+          )}
+
+          {/* Descansos opcionales */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowBreaks(prev => !prev)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#60a5fa',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                padding: 0
+              }}
+            >
+              {showBreaks ? '▾ Ocultar horario de descanso' : '▸ + Agregar horario de descanso (opcional)'}
+            </button>
+
+            {showBreaks && (
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '0.85rem',
+                marginTop: '0.6rem',
+                padding: '0.85rem',
+                background: '#121212',
+                border: '1px solid #27272a',
+                borderRadius: '10px'
+              }}>
+                <div>
+                  <label style={{ display: 'block', color: '#a1a1aa', fontSize: '0.78rem', marginBottom: '0.35rem' }}>
+                    Inicio de Descanso
+                  </label>
+                  <input
+                    type="time"
+                    value={recesoInicioTime}
+                    onChange={(e) => setRecesoInicioTime(e.target.value)}
+                    style={{ ...inputStyle, padding: '0.55rem 0.7rem', fontSize: '0.85rem' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', color: '#a1a1aa', fontSize: '0.78rem', marginBottom: '0.35rem' }}>
+                    Fin de Descanso
+                  </label>
+                  <input
+                    type="time"
+                    value={recesoFinTime}
+                    onChange={(e) => setRecesoFinTime(e.target.value)}
+                    style={{ ...inputStyle, padding: '0.55rem 0.7rem', fontSize: '0.85rem' }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Motivos rápidos + textarea */}
+          <div>
+            <label style={{ display: 'block', color: '#e4e4e7', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.45rem' }}>
+              Motivo del Registro Manual <span style={{ color: '#ef4444' }}>*</span>
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.55rem' }}>
+              {MANUAL_REASON_PRESETS.map(preset => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setReason(preset)}
+                  style={{
+                    background: reason === preset ? 'rgba(16, 185, 129, 0.2)' : '#27272a',
+                    color: reason === preset ? '#34d399' : '#d4d4d8',
+                    border: reason === preset ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid #3f3f46',
+                    borderRadius: '999px',
+                    padding: '0.28rem 0.65rem',
+                    fontSize: '0.74rem',
+                    fontWeight: 500,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Ej. Colaborador con cirugía en ojo derecho y parche temporal por 5 días..."
+              rows={3}
+              required
+              style={{
+                ...inputStyle,
+                padding: '0.65rem 0.85rem',
+                fontSize: '0.86rem',
+                resize: 'vertical',
+                fontFamily: 'inherit'
+              }}
+            />
+          </div>
+
+          {/* Footer */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.35rem', paddingTop: '0.85rem', borderTop: '1px solid #27272a' }}>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              style={{
+                background: '#27272a',
+                border: '1px solid #3f3f46',
+                color: '#fff',
+                padding: '0.65rem 1.15rem',
+                borderRadius: '8px',
+                fontSize: '0.85rem',
+                cursor: 'pointer'
+              }}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || !selectedEmp}
+              style={{
+                background: '#10b981',
+                border: 'none',
+                color: '#fff',
+                padding: '0.65rem 1.35rem',
+                borderRadius: '8px',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                cursor: submitting || !selectedEmp ? 'not-allowed' : 'pointer',
+                opacity: submitting || !selectedEmp ? 0.6 : 1,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem'
+              }}
+            >
+              {submitting ? <RefreshCw size={15} className="spin-animation" /> : <CheckCircle2 size={15} />}
+              {submitting ? 'Guardando...' : existingRecord ? 'Actualizar Asistencia' : 'Guardar Asistencia Manual'}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
