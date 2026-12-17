@@ -139,38 +139,79 @@ const getSetupStatus = async (req, res) => {
 
 const setupFirstAdmin = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    let { name, email, password } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'Todos los campos son obligatorios' });
     }
 
+    name = typeof name === 'string' ? name.trim() : name;
+    email = typeof email === 'string' ? email.toLowerCase().trim() : email;
+    password = typeof password === 'string' ? password.trim() : password;
+
     if (password.length < 8) {
       return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
     }
 
-    // Verificar si ya existe algún administrador
-    const adminCount = await prisma.adminUser.count();
+    // Verificar si ya existe algún administrador (usa prismaAdmin porque aún no hay sesión/inquilino)
+    const adminCount = await prismaAdmin.adminUser.count();
     if (adminCount > 0) {
       return res.status(403).json({ error: 'El sistema ya ha sido configurado.' });
     }
 
-    // Crear el primer administrador
+    // Garantizar que exista la empresa matriz de la plataforma para el Super Admin Zero-Trust
+    const defaultCompanyId = process.env.DEFAULT_COMPANY_ID || 'default-company-pain';
+    const defaultCompany = await prismaAdmin.company.upsert({
+      where: { id: defaultCompanyId },
+      update: {},
+      create: {
+        id: defaultCompanyId,
+        name: process.env.DEFAULT_COMPANY_NAME || 'PAIN - Plataforma Principal',
+        slug: process.env.DEFAULT_COMPANY_SLUG || 'pain',
+        plan: 'ENTERPRISE',
+        isActive: true,
+        isExempt: true,
+        billingCycle: 'EXENTO',
+        maxEmployees: 1000,
+        maxDevices: 50,
+        timezone: 'America/Mexico_City'
+      }
+    });
+
+    await prismaAdmin.systemSettings.upsert({
+      where: { companyId: defaultCompany.id },
+      update: {},
+      create: {
+        companyId: defaultCompany.id,
+        companyName: defaultCompany.name,
+        timezone: defaultCompany.timezone
+      }
+    });
+
+    // Crear el primer administrador vinculado a la empresa matriz
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const user = await prisma.adminUser.create({
+    const user = await prismaAdmin.adminUser.create({
       data: {
         name,
         email,
         password: hashedPassword,
-        role: 'SUPER_ADMIN'
+        role: 'SUPER_ADMIN',
+        companyId: defaultCompany.id
       }
     });
 
-    // Sincronizar automáticamente al Super Administrador como empleado/usuario del sistema
+    // Sincronizar automáticamente al Super Administrador como empleado dentro del contexto de la empresa matriz
     try {
-      await syncAdminToEmployee(user, req.body, prisma);
+      await runWithTenantContext({ companyId: defaultCompany.id, isSuperAdmin: true }, async () => {
+        await syncAdminToEmployee(user, {
+          ...req.body,
+          companyId: defaultCompany.id,
+          syncEmployee: true,
+          position: 'Super Administrador'
+        }, prisma);
+      });
     } catch (syncErr) {
       console.error('[setupFirstAdmin] Error al sincronizar empleado:', syncErr);
     }
@@ -182,12 +223,22 @@ const setupFirstAdmin = async (req, res) => {
       { expiresIn: '12h' }
     );
 
-    const isSecure = process.env.COOKIE_SECURE === 'true';
+    const isProd = process.env.NODE_ENV === 'production';
+    const isSecure = isProd || process.env.COOKIE_SECURE === 'true';
 
     res.cookie('jwt', token, {
       httpOnly: true,
       secure: isSecure,
-      sameSite: isSecure ? 'none' : 'lax',
+      sameSite: 'strict',
+      maxAge: 12 * 60 * 60 * 1000
+    });
+
+    const crypto = require('crypto');
+    const csrfToken = crypto.randomBytes(24).toString('hex');
+    res.cookie('XSRF-TOKEN', csrfToken, {
+      httpOnly: false,
+      secure: isSecure,
+      sameSite: 'strict',
       maxAge: 12 * 60 * 60 * 1000
     });
 
@@ -198,7 +249,14 @@ const setupFirstAdmin = async (req, res) => {
         id: user.id,
         name: user.name,
         email: user.email,
-        role: user.role
+        role: user.role,
+        companyId: user.companyId,
+        company: {
+          id: defaultCompany.id,
+          name: defaultCompany.name,
+          slug: defaultCompany.slug,
+          isActive: defaultCompany.isActive
+        }
       }
     });
   } catch (error) {
