@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { loadFaceApiModels, faceapi } from '../../utils/faceApiLoader';
 import { parseDescriptor } from '../../utils/descriptorUtils';
-import { RefreshCw, UserX, CheckCircle2, Loader2, ArrowRight, ArrowLeft } from 'lucide-react';
+import { RefreshCw, UserX, CheckCircle2, Loader2, ArrowRight, ArrowLeft, Building2, MonitorSmartphone, AlertTriangle, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 import { io } from 'socket.io-client';
 
@@ -28,6 +28,43 @@ const FaceRecognitionPage = () => {
   const [recognizedEmployee, setRecognizedEmployee] = useState(null);
   const [confidence, setConfidence] = useState(0);
   const [employeesData, setEmployeesData] = useState([]);
+  const employeesDataRef = useRef([]);
+  const [descriptorsError, setDescriptorsError] = useState(null);
+
+  const kioskCompanyId = localStorage.getItem('kiosk_company_id') || '';
+  const kioskCompanyName = localStorage.getItem('kiosk_company_name') || '';
+  const kioskDeviceName = localStorage.getItem('kiosk_device_name') || '';
+  const dashboardToken = localStorage.getItem('token') || '';
+  const dashboardTenantId = localStorage.getItem('tenantId') || '';
+  const hasTenantMismatch = Boolean(
+    dashboardToken && dashboardTenantId && kioskCompanyId && dashboardTenantId !== kioskCompanyId
+  );
+
+  const clearKioskStorage = () => {
+    localStorage.removeItem('kiosk_device_token');
+    localStorage.removeItem('kiosk_company_id');
+    localStorage.removeItem('kiosk_company_name');
+    localStorage.removeItem('kiosk_device_name');
+    localStorage.removeItem('kiosk_device_id');
+    sessionStorage.removeItem('kiosk_pending_auth_request');
+  };
+
+  const stopCamera = () => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  const handleUnlinkKiosk = () => {
+    stopCamera();
+    clearKioskStorage();
+    navigate('/kiosk/setup', { replace: true });
+  };
   
   // States for flow
   const [stage, setStage] = useState(STAGES.SCANNING);
@@ -52,6 +89,7 @@ const FaceRecognitionPage = () => {
 
   const fetchDescriptors = async () => {
     try {
+      setDescriptorsError(null);
       const deviceToken = localStorage.getItem('kiosk_device_token') || '';
       const descRes = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/v1/employees/descriptors`, {
         headers: {
@@ -59,26 +97,39 @@ const FaceRecognitionPage = () => {
         }
       });
       if (descRes.status === 401) {
-        localStorage.removeItem('kiosk_device_token');
+        stopCamera();
+        clearKioskStorage();
         navigate('/kiosk/setup?revoked=true', { replace: true });
-        return;
+        return { ok: false, error: 'Dispositivo revocado o no autorizado' };
       }
-      if (!descRes.ok) throw new Error('Error al cargar descriptores');
+      if (!descRes.ok) {
+        const errData = await descRes.json().catch(() => ({}));
+        const msg = errData.message || errData.error || `Error del servidor (HTTP ${descRes.status}) al cargar perfiles biométricos.`;
+        setDescriptorsError(msg);
+        return { ok: false, error: msg };
+      }
       
       const employees = await descRes.json();
-      setEmployeesData(employees);
+      const normalizedEmployees = Array.isArray(employees) ? employees : [];
+      employeesDataRef.current = normalizedEmployees;
+      setEmployeesData(normalizedEmployees);
       
-      if (employees.length > 0) {
-        const labeledDescriptors = employees.map(emp => {
+      if (normalizedEmployees.length > 0) {
+        const labeledDescriptors = normalizedEmployees.map(emp => {
           const descriptor = parseDescriptor(emp.faceDescriptor);
           return new faceapi.LabeledFaceDescriptors(emp.id.toString(), [descriptor]);
         });
         matcherRef.current = new faceapi.FaceMatcher(labeledDescriptors, thresholdRef.current);
       } else {
         matcherRef.current = null;
+        stopCamera();
       }
+      return { ok: true, count: normalizedEmployees.length };
     } catch (error) {
       console.error('Error fetching descriptors:', error);
+      const msg = error.message || 'Error de conexión al descargar perfiles biométricos.';
+      setDescriptorsError(msg);
+      return { ok: false, error: msg };
     }
   };
 
@@ -86,6 +137,7 @@ const FaceRecognitionPage = () => {
     const init = async () => {
       try {
         setLoading(true);
+        setDescriptorsError(null);
         setStatusText('Cargando modelos de IA...');
         await loadFaceApiModels();
         
@@ -98,10 +150,14 @@ const FaceRecognitionPage = () => {
           }
         }
 
-        await fetchDescriptors();
-        startCamera();
+        const result = await fetchDescriptors();
+        if (result?.ok && result.count > 0) {
+          startCamera();
+        }
       } catch (err) {
         console.error(err);
+        const msg = err?.message || 'Error inicializando modelos de visión del kiosko.';
+        setDescriptorsError(msg);
         toast.error('Error inicializando kiosko');
         setStatusText('Error de inicialización');
       } finally {
@@ -118,13 +174,19 @@ const FaceRecognitionPage = () => {
       auth: { deviceToken, companyId },
       reconnection: true
     });
-    socket.on('cache_updated', () => {
+    socket.on('cache_updated', async () => {
       console.log('Cache biométrico actualizado, descargando...');
-      fetchDescriptors();
+      const result = await fetchDescriptors();
+      if (result?.ok && result.count > 0 && !streamRef.current) {
+        startCamera();
+      }
     });
-    socket.on('descriptors_invalidated', () => {
+    socket.on('descriptors_invalidated', async () => {
       console.log('Descriptores invalidados, re-sincronizando...');
-      fetchDescriptors();
+      const result = await fetchDescriptors();
+      if (result?.ok && result.count > 0 && !streamRef.current) {
+        startCamera();
+      }
     });
 
     return () => {
@@ -160,6 +222,13 @@ const FaceRecognitionPage = () => {
     }
   };
 
+  // Asegurar que el stream de cámara se enlace al <video> en cuanto se monte (ej. tras sincronizar el primer perfil)
+  useEffect(() => {
+    if (!loading && employeesData.length > 0 && streamRef.current && videoRef.current && !videoRef.current.srcObject) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [loading, employeesData.length]);
+
   const handleVideoPlay = () => {
     setStatusText('Buscando rostros...');
     detect();
@@ -188,10 +257,9 @@ const FaceRecognitionPage = () => {
         const match = matcherRef.current.findBestMatch(detection.descriptor);
         
         if (match.label !== 'unknown') {
-          // Utilizar estado actual desde state (o ref si es necesario, pero setRecognizedEmployee usa el state de React)
-          const employee = employeesData.find(e => e.id.toString() === match.label);
+          const employee = employeesDataRef.current.find(e => e.id.toString() === match.label);
           
-          if (stageRef.current === STAGES.SCANNING) {
+          if (employee && stageRef.current === STAGES.SCANNING) {
             setRecognizedEmployee(employee);
             setConfidence(((1 - match.distance) * 100).toFixed(1));
             setStatusText('Rostro reconocido');
@@ -260,7 +328,8 @@ const FaceRecognitionPage = () => {
         });
 
         if (res.status === 401) {
-          localStorage.removeItem('kiosk_device_token');
+          stopCamera();
+          clearKioskStorage();
           navigate('/kiosk/setup?revoked=true', { replace: true });
           return null;
         }
@@ -389,7 +458,8 @@ const FaceRecognitionPage = () => {
       });
 
       if (response.status === 401) {
-        localStorage.removeItem('kiosk_device_token');
+        stopCamera();
+        clearKioskStorage();
         navigate('/kiosk/setup?revoked=true', { replace: true });
         return;
       }
@@ -422,8 +492,17 @@ const FaceRecognitionPage = () => {
     try {
       setSyncingDescriptors(true);
       toast.info('Consultando perfiles biométricos...');
-      await fetchDescriptors();
-      toast.success('Búsqueda completada');
+      const result = await fetchDescriptors();
+      if (!result?.ok) {
+        toast.error(result?.error || 'Error al actualizar perfiles biométricos');
+      } else if (result.count > 0) {
+        toast.success(`Se sincronizaron ${result.count} ${result.count === 1 ? 'perfil biométrico' : 'perfiles biométricos'}`);
+        if (!streamRef.current) {
+          startCamera();
+        }
+      } else {
+        toast.info('No se encontraron perfiles enrolados en la empresa vinculada');
+      }
     } catch (err) {
       toast.error('Error al actualizar perfiles biométricos');
     } finally {
@@ -463,6 +542,187 @@ const FaceRecognitionPage = () => {
         </div>
         <h2 style={{ color: '#fff', fontSize: '1.25rem', fontWeight: 600, margin: '0 0 0.5rem 0' }}>{statusText}</h2>
         <p style={{ color: '#71717a', fontSize: '0.85rem', margin: 0 }}>Inicializando motor de visión biométrica</p>
+      </div>
+    );
+  }
+
+  if (descriptorsError && employeesData.length === 0) {
+    return (
+      <div style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: '100dvh',
+        width: '100%',
+        maxWidth: '100vw',
+        background: '#0a0a0b',
+        color: '#e4e4e7',
+        padding: '2rem 1rem',
+        boxSizing: 'border-box',
+        position: 'relative',
+        overflow: 'hidden'
+      }}>
+        <div style={{ textAlign: 'center', marginBottom: '1.75rem', width: '100%', maxWidth: '540px' }}>
+          <h1 style={{
+            color: '#fff',
+            fontSize: 'clamp(1.5rem, 4vw, 2.2rem)',
+            margin: '0 0 0.5rem 0',
+            textTransform: 'uppercase',
+            letterSpacing: '2px',
+            fontWeight: 800
+          }}>
+            Kiosko de Asistencia
+          </h1>
+          <KioskClock variant="badge" style={{ marginBottom: '0.5rem' }} />
+        </div>
+
+        <div style={{
+          width: '100%',
+          maxWidth: '520px',
+          background: '#141416',
+          border: '1px solid rgba(239, 68, 68, 0.35)',
+          borderRadius: '24px',
+          padding: 'clamp(2rem, 5vw, 2.5rem) clamp(1.5rem, 4vw, 2.25rem)',
+          textAlign: 'center',
+          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          boxSizing: 'border-box'
+        }}>
+          <div style={{
+            width: '76px',
+            height: '76px',
+            borderRadius: '22px',
+            backgroundColor: 'rgba(239, 68, 68, 0.12)',
+            border: '1px solid rgba(239, 68, 68, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: '1.25rem'
+          }}>
+            <AlertTriangle size={38} color="#ef4444" />
+          </div>
+
+          <span style={{
+            display: 'inline-block',
+            padding: '0.3rem 0.85rem',
+            backgroundColor: 'rgba(239, 68, 68, 0.15)',
+            color: '#fca5a5',
+            borderRadius: '99px',
+            fontSize: '0.75rem',
+            fontWeight: 700,
+            letterSpacing: '0.05em',
+            textTransform: 'uppercase',
+            marginBottom: '0.9rem',
+            border: '1px solid rgba(239, 68, 68, 0.3)'
+          }}>
+            Error de Sincronización
+          </span>
+
+          <h2 style={{
+            fontSize: 'clamp(1.25rem, 3.5vw, 1.5rem)',
+            fontWeight: 800,
+            color: '#fff',
+            margin: '0 0 0.75rem 0',
+            lineHeight: 1.3
+          }}>
+            No se pudieron cargar los perfiles biométricos
+          </h2>
+
+          <p style={{
+            color: '#fca5a5',
+            fontSize: '0.9rem',
+            lineHeight: 1.5,
+            margin: '0 0 1.25rem 0',
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            border: '1px solid rgba(239, 68, 68, 0.2)',
+            borderRadius: '10px',
+            padding: '0.75rem 1rem',
+            width: '100%',
+            boxSizing: 'border-box'
+          }}>
+            {descriptorsError}
+          </p>
+
+          {(kioskCompanyName || kioskDeviceName) && (
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              gap: '0.5rem 0.85rem',
+              padding: '0.5rem 0.9rem',
+              backgroundColor: 'rgba(255, 255, 255, 0.04)',
+              border: '1px solid #27272a',
+              borderRadius: '10px',
+              fontSize: '0.8rem',
+              color: '#a1a1aa',
+              marginBottom: '1.5rem'
+            }}>
+              {kioskCompanyName && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Building2 size={14} color="#f97316" />
+                  <strong style={{ color: '#e4e4e7' }}>{kioskCompanyName}</strong>
+                </span>
+              )}
+              {kioskDeviceName && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <MonitorSmartphone size={14} color="#a1a1aa" />
+                  <span>{kioskDeviceName}</span>
+                </span>
+              )}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', width: '100%' }}>
+            <button
+              onClick={handleManualSync}
+              disabled={syncingDescriptors}
+              style={{
+                width: '100%',
+                padding: '0.85rem 1.25rem',
+                backgroundColor: '#f97316',
+                color: '#fff',
+                border: 'none',
+                borderRadius: '12px',
+                fontWeight: 600,
+                fontSize: '0.95rem',
+                cursor: syncingDescriptors ? 'wait' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.6rem'
+              }}
+            >
+              <RefreshCw size={18} className={syncingDescriptors ? 'spin' : ''} />
+              {syncingDescriptors ? 'Reintentando...' : 'Reintentar conexión'}
+            </button>
+
+            <button
+              onClick={handleUnlinkKiosk}
+              style={{
+                width: '100%',
+                padding: '0.8rem 1.25rem',
+                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                color: '#fca5a5',
+                border: '1px solid rgba(239, 68, 68, 0.3)',
+                borderRadius: '12px',
+                fontWeight: 500,
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.55rem'
+              }}
+            >
+              <Unlink size={16} />
+              Desvincular y reconfigurar kiosko
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -573,11 +833,67 @@ const FaceRecognitionPage = () => {
             color: '#a1a1aa',
             fontSize: '0.92rem',
             lineHeight: 1.55,
-            margin: '0 0 1.75rem 0',
+            margin: '0 0 1.25rem 0',
             maxWidth: '430px'
           }}>
             Para comenzar a registrar entradas y salidas con reconocimiento facial, es necesario que el administrador registre y enrole el rostro del personal en la sección de Empleados.
           </p>
+
+          {(kioskCompanyName || kioskDeviceName) && (
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              gap: '0.45rem 0.9rem',
+              padding: '0.55rem 1rem',
+              backgroundColor: 'rgba(255, 255, 255, 0.04)',
+              border: '1px solid #27272a',
+              borderRadius: '12px',
+              fontSize: '0.82rem',
+              color: '#a1a1aa',
+              marginBottom: hasTenantMismatch ? '1rem' : '1.5rem',
+              width: '100%',
+              boxSizing: 'border-box'
+            }}>
+              {kioskCompanyName && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Building2 size={14} color="#f97316" />
+                  Empresa: <strong style={{ color: '#fff' }}>{kioskCompanyName}</strong>
+                </span>
+              )}
+              {kioskDeviceName && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <MonitorSmartphone size={14} color="#a1a1aa" />
+                  Terminal: <strong style={{ color: '#e4e4e7' }}>{kioskDeviceName}</strong>
+                </span>
+              )}
+            </div>
+          )}
+
+          {hasTenantMismatch && (
+            <div style={{
+              backgroundColor: 'rgba(245, 158, 11, 0.1)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              borderRadius: '12px',
+              padding: '0.85rem 1rem',
+              marginBottom: '1.4rem',
+              textAlign: 'left',
+              width: '100%',
+              boxSizing: 'border-box',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '0.65rem'
+            }}>
+              <AlertTriangle size={18} color="#fbbf24" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div style={{ fontSize: '0.82rem', color: '#fde68a', lineHeight: 1.45 }}>
+                <strong style={{ display: 'block', color: '#fef3c7', marginBottom: '0.2rem' }}>
+                  Este navegador está vinculado a otra empresa
+                </strong>
+                Tu sesión de administración actual pertenece a una empresa distinta a la vinculada en este kiosko ({kioskCompanyName || kioskCompanyId}). Si deseas usar este equipo en tu empresa actual, pulsa <strong>Desvincular y reconfigurar kiosko</strong>.
+              </div>
+            </div>
+          )}
 
           <div style={{
             display: 'flex',
@@ -639,6 +955,34 @@ const FaceRecognitionPage = () => {
             >
               <ArrowLeft size={16} />
               Regresar a Gestión de Personal
+            </button>
+
+            <button
+              onClick={handleUnlinkKiosk}
+              style={{
+                width: '100%',
+                padding: '0.75rem 1.25rem',
+                backgroundColor: hasTenantMismatch ? 'rgba(245, 158, 11, 0.14)' : 'transparent',
+                color: hasTenantMismatch ? '#fcd34d' : '#a1a1aa',
+                border: hasTenantMismatch ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid #27272a',
+                borderRadius: '12px',
+                fontWeight: hasTenantMismatch ? 600 : 500,
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.5rem',
+                transition: 'all 0.2s'
+              }}
+              onMouseOver={(e) => { e.currentTarget.style.borderColor = '#f97316'; e.currentTarget.style.color = '#fff'; }}
+              onMouseOut={(e) => {
+                e.currentTarget.style.borderColor = hasTenantMismatch ? 'rgba(245, 158, 11, 0.4)' : '#27272a';
+                e.currentTarget.style.color = hasTenantMismatch ? '#fcd34d' : '#a1a1aa';
+              }}
+            >
+              <Unlink size={15} />
+              Desvincular y reconfigurar kiosko
             </button>
           </div>
 
@@ -713,6 +1057,59 @@ const FaceRecognitionPage = () => {
         
         {/* RELOJ Y FECHA EN VIVO */}
         <KioskClock variant="badge" style={{ marginBottom: '0.85rem' }} />
+
+        {(kioskCompanyName || kioskDeviceName) && (
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            gap: '0.4rem 0.85rem',
+            marginBottom: '0.65rem',
+            padding: '0.3rem 0.85rem',
+            borderRadius: '99px',
+            backgroundColor: 'rgba(255, 255, 255, 0.04)',
+            border: '1px solid #27272a',
+            fontSize: '0.78rem',
+            color: '#a1a1aa'
+          }}>
+            {kioskCompanyName && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                <Building2 size={13} color="#f97316" />
+                <strong style={{ color: '#e4e4e7' }}>{kioskCompanyName}</strong>
+              </span>
+            )}
+            {kioskCompanyName && kioskDeviceName && <span style={{ color: '#3f3f46' }}>•</span>}
+            {kioskDeviceName && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                <MonitorSmartphone size={13} color="#71717a" />
+                <span>{kioskDeviceName}</span>
+              </span>
+            )}
+            {hasTenantMismatch && (
+              <button
+                onClick={handleUnlinkKiosk}
+                title="Este navegador está vinculado a otra empresa distinta a la de tu Dashboard. Haz clic para reconfigurar."
+                style={{
+                  marginLeft: '0.25rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  backgroundColor: 'rgba(245, 158, 11, 0.15)',
+                  border: '1px solid rgba(245, 158, 11, 0.4)',
+                  color: '#fcd34d',
+                  borderRadius: '99px',
+                  padding: '0.15rem 0.55rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                <Unlink size={11} /> Cambiar empresa
+              </button>
+            )}
+          </div>
+        )}
 
         <p style={{ color: '#a1a1aa', fontSize: 'clamp(0.95rem, 2.5vw, 1.15rem)', margin: 0, fontWeight: 500 }}>
           {stage === STAGES.SCANNING ? statusText : stage === STAGES.PROCESSING ? 'Procesando...' : ''}

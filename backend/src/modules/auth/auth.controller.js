@@ -5,6 +5,7 @@ const prismaAdmin = require('../../utils/prismaAdmin');
 const { JWT_SECRET } = require('../../config/secrets');
 const { syncAdminToEmployee } = require('../../utils/adminEmployeeSync');
 const { findAdminByEmailForLogin } = require('../../utils/authHelpers');
+const { runWithTenantContext } = require('../../middlewares/tenantContext');
 
 const login = async (req, res) => {
   try {
@@ -43,16 +44,18 @@ const login = async (req, res) => {
     // Garantizar que el administrador tenga ficha de empleado en su empresa para enrolamiento biométrico
     if (user.companyId) {
       try {
-        const existingEmp = await prisma.employee.findFirst({
-          where: { email: user.email, companyId: user.companyId }
+        await runWithTenantContext({ companyId: user.companyId }, async () => {
+          const existingEmp = await prisma.employee.findFirst({
+            where: { email: user.email, companyId: user.companyId }
+          });
+          if (!existingEmp) {
+            await syncAdminToEmployee(user, {
+              companyId: user.companyId,
+              syncEmployee: true,
+              position: user.role === 'SUPER_ADMIN' ? 'Super Administrador' : 'Administrador'
+            }, prisma);
+          }
         });
-        if (!existingEmp) {
-          await syncAdminToEmployee(user, {
-            companyId: user.companyId,
-            syncEmployee: true,
-            position: user.role === 'SUPER_ADMIN' ? 'Super Administrador' : 'Administrador'
-          }, prisma);
-        }
       } catch (syncErr) {
         console.warn('[Auth:login] Advertencia al sincronizar empleado de administrador:', syncErr.message);
       }

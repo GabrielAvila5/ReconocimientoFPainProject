@@ -582,6 +582,17 @@ const verifyDeviceToken = async (req, res) => {
           { tokenHash },
           { token }
         ]
+      },
+      include: {
+        company: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            isActive: true,
+            suspensionReason: true
+          }
+        }
       }
     });
 
@@ -589,6 +600,19 @@ const verifyDeviceToken = async (req, res) => {
       return res.status(401).json({
         valid: false,
         error: 'Dispositivo no autorizado o revocado'
+      });
+    }
+
+    // 0. Verificar si la empresa del dispositivo está suspendida
+    if (device.company && !device.company.isActive) {
+      return res.status(403).json({
+        valid: false,
+        companySuspended: true,
+        companyName: device.company.name,
+        reason: device.company.suspensionReason || null,
+        error: device.company.suspensionReason
+          ? `La empresa "${device.company.name}" se encuentra suspendida: ${device.company.suspensionReason}`
+          : `La empresa "${device.company.name}" se encuentra suspendida. Acceso no autorizado.`
       });
     }
 
@@ -637,6 +661,8 @@ const verifyDeviceToken = async (req, res) => {
         name: device.name,
         type: device.type,
         companyId: device.companyId,
+        companyName: device.company?.name || null,
+        companySlug: device.company?.slug || null,
         isBlocked: false,
         isActive: true
       }

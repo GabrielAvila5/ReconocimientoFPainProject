@@ -39,7 +39,8 @@ services:
       - JWT_SECRET=${JWT_SECRET}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
       - COOKIE_SECURE=true
-      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-https://reconocimiento.tudominio.com}
+      - FRONTEND_URL=${FRONTEND_URL:-https://asistencia-japain.cloud}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-https://asistencia-japain.cloud,https://www.asistencia-japain.cloud}
       - KIOSK_GRACE_EXPIRATION_DATE=2026-11-05T23:59:59.000Z
     ports:
       # Vinculado exclusivamente a localhost para el Reverse Proxy Nginx / Certbot SSL

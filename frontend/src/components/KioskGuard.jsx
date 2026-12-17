@@ -1,16 +1,26 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Navigate, useNavigate, Outlet } from 'react-router-dom';
-import { ShieldAlert, Loader2, Lock, Ban, RefreshCw } from 'lucide-react';
+import { ShieldAlert, Loader2, Lock, Ban, RefreshCw, Building2 } from 'lucide-react';
 import { io } from 'socket.io-client';
 
 const HEARTBEAT_INTERVAL_MS = 3 * 60 * 1000; // 3 minutos
 const BLOCKED_POLL_INTERVAL_MS = 6 * 1000; // 6 segundos mientras esté bloqueado
 
+const clearKioskStorage = () => {
+  localStorage.removeItem('kiosk_device_token');
+  localStorage.removeItem('kiosk_company_id');
+  localStorage.removeItem('kiosk_company_name');
+  localStorage.removeItem('kiosk_device_name');
+  localStorage.removeItem('kiosk_device_id');
+  sessionStorage.removeItem('kiosk_pending_auth_request');
+};
+
 const KioskGuard = ({ children }) => {
   const navigate = useNavigate();
-  const [status, setStatus] = useState('checking'); // 'checking' | 'authorized' | 'blocked' | 'deactivated' | 'error'
+  const [status, setStatus] = useState('checking'); // 'checking' | 'authorized' | 'blocked' | 'deactivated' | 'company_suspended' | 'error'
   const [errorMessage, setErrorMessage] = useState('');
   const [deviceInfo, setDeviceInfo] = useState(null);
+  const [suspendedCompanyName, setSuspendedCompanyName] = useState('');
   
   const intervalRef = useRef(null);
   const blockedPollRef = useRef(null);
@@ -43,6 +53,16 @@ const KioskGuard = ({ children }) => {
         if (data.device?.companyId) {
           localStorage.setItem('kiosk_company_id', data.device.companyId);
         }
+        if (data.device?.companyName) {
+          localStorage.setItem('kiosk_company_name', data.device.companyName);
+        } else {
+          localStorage.removeItem('kiosk_company_name');
+        }
+        if (data.device?.name) {
+          localStorage.setItem('kiosk_device_name', data.device.name);
+        } else {
+          localStorage.removeItem('kiosk_device_name');
+        }
         setDeviceInfo(data.device);
         setStatus('authorized');
         setErrorMessage('');
@@ -58,21 +78,35 @@ const KioskGuard = ({ children }) => {
           socketRef.current.emit('join_device', data.device.id);
         }
       } else if (response.status === 403) {
-        // Bloqueado temporalmente o dado de baja
-        if (data.blocked) {
+        // Empresa suspendida, dispositivo bloqueado o dado de baja
+        if (data.companySuspended) {
+          setStatus('company_suspended');
+          setSuspendedCompanyName(data.companyName || '');
+          setErrorMessage(data.error || 'La empresa de este dispositivo se encuentra suspendida.');
+          if (blockedPollRef.current) {
+            clearInterval(blockedPollRef.current);
+            blockedPollRef.current = null;
+          }
+        } else if (data.blocked) {
           setStatus('blocked');
           setErrorMessage(data.error || 'Dispositivo bloqueado temporalmente por el administrador.');
           startBlockedPoll();
         } else if (data.deactivated) {
           setStatus('deactivated');
           setErrorMessage(data.error || 'Dispositivo dado de baja.');
-          if (blockedPollRef.current) clearInterval(blockedPollRef.current);
+          if (blockedPollRef.current) {
+            clearInterval(blockedPollRef.current);
+            blockedPollRef.current = null;
+          }
+        } else {
+          setStatus('error');
+          setErrorMessage(data.error || 'Acceso denegado para este dispositivo.');
         }
       } else if (response.status === 401) {
         // Dispositivo revocado permanentemente o token inválido
         if (intervalRef.current) clearInterval(intervalRef.current);
         if (blockedPollRef.current) clearInterval(blockedPollRef.current);
-        localStorage.removeItem('kiosk_device_token');
+        clearKioskStorage();
         navigate('/kiosk/setup?revoked=true', { replace: true });
       } else {
         if (isInitial) {
@@ -102,9 +136,10 @@ const KioskGuard = ({ children }) => {
       return;
     }
 
-    // Inicializar conexión Socket.io para escuchar bloqueos y desbloqueos en tiempo real
+    // Inicializar conexión Socket.io para escuchar bloqueos, desbloqueos y suspensión de empresa en tiempo real
     const baseUrl = import.meta.env.VITE_API_URL || '';
     const socket = io(baseUrl, {
+      auth: { deviceToken: token },
       transports: ['websocket', 'polling'],
       withCredentials: true
     });
@@ -122,7 +157,7 @@ const KioskGuard = ({ children }) => {
       }
 
       if (payload.deleted) {
-        localStorage.removeItem('kiosk_device_token');
+        clearKioskStorage();
         navigate('/kiosk/setup?revoked=true', { replace: true });
         return;
       }
@@ -148,6 +183,9 @@ const KioskGuard = ({ children }) => {
 
     socket.on('device_status_changed', handleStatusChanged);
     socket.on('device_block_toggled', handleStatusChanged);
+    socket.on('forced_disconnect', () => {
+      verifyToken(false);
+    });
 
     // 1. Verificación inicial
     verifyToken(true);
@@ -383,7 +421,7 @@ const KioskGuard = ({ children }) => {
           </button>
           <button
             onClick={() => {
-              localStorage.removeItem('kiosk_device_token');
+              clearKioskStorage();
               navigate('/kiosk/setup', { replace: true });
             }}
             style={{
@@ -397,6 +435,113 @@ const KioskGuard = ({ children }) => {
             }}
           >
             Reconfigurar dispositivo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Estado 3.5: Empresa suspendida
+  if (status === 'company_suspended') {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        backgroundColor: '#09090b',
+        color: '#fff',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '2rem',
+        textAlign: 'center',
+        fontFamily: 'system-ui, -apple-system, sans-serif'
+      }}>
+        <div style={{
+          width: '76px',
+          height: '76px',
+          borderRadius: '22px',
+          backgroundColor: 'rgba(239, 68, 68, 0.12)',
+          border: '1px solid rgba(239, 68, 68, 0.35)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginBottom: '1.25rem'
+        }}>
+          <Building2 size={36} color="#ef4444" />
+        </div>
+
+        <span style={{
+          display: 'inline-block',
+          padding: '0.3rem 0.85rem',
+          backgroundColor: 'rgba(239, 68, 68, 0.15)',
+          color: '#fca5a5',
+          borderRadius: '99px',
+          fontSize: '0.78rem',
+          fontWeight: 700,
+          letterSpacing: '0.05em',
+          textTransform: 'uppercase',
+          marginBottom: '0.75rem',
+          border: '1px solid rgba(239, 68, 68, 0.3)'
+        }}>
+          Empresa Suspendida
+        </span>
+
+        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1.65rem', fontWeight: 800 }}>
+          Servicio Suspendido
+        </h2>
+        {suspendedCompanyName && (
+          <div style={{
+            background: '#18181b',
+            border: '1px solid #27272a',
+            padding: '0.5rem 1rem',
+            borderRadius: '10px',
+            marginBottom: '1rem',
+            fontSize: '0.85rem',
+            color: '#a1a1aa'
+          }}>
+            Empresa vinculada: <strong style={{ color: '#fff' }}>{suspendedCompanyName}</strong>
+          </div>
+        )}
+        <p style={{ margin: '0 0 1.75rem 0', color: '#a1a1aa', maxWidth: '460px', fontSize: '0.95rem', lineHeight: '1.5' }}>
+          {errorMessage || 'La empresa asignada a este kiosko se encuentra suspendida. Contacta al administrador.'}
+        </p>
+
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <button
+            onClick={() => verifyToken(false)}
+            style={{
+              padding: '0.7rem 1.25rem',
+              background: '#27272a',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '10px',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem'
+            }}
+          >
+            <RefreshCw size={15} /> Verificar nuevamente
+          </button>
+          <button
+            onClick={() => {
+              clearKioskStorage();
+              navigate('/kiosk/setup', { replace: true });
+            }}
+            style={{
+              padding: '0.7rem 1.25rem',
+              background: 'rgba(249, 115, 22, 0.15)',
+              color: '#f97316',
+              border: '1px solid rgba(249, 115, 22, 0.35)',
+              borderRadius: '10px',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            Desvincular y reconfigurar
           </button>
         </div>
       </div>
