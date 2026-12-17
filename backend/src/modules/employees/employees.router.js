@@ -285,26 +285,7 @@ router.get('/', async (req, res) => {
 
     const enrichedEmployees = employees.map(emp => {
       const empEmail = (emp.email || '').trim().toLowerCase();
-      let matchedAdmin = adminByEmail.get(empEmail);
-
-      // Si no coincide exactamente por email, verificar si es el Super Admin por prefijo o nombre (ej. gabrielmorag vs gabrielmorag07)
-      if (!matchedAdmin) {
-        matchedAdmin = admins.find(a => {
-          if (a.role === 'SUPER_ADMIN') {
-            const adminEmailPrefix = (a.email || '').split('@')[0].toLowerCase();
-            const empEmailPrefix = (emp.email || '').split('@')[0].toLowerCase();
-            if (adminEmailPrefix && empEmailPrefix && (adminEmailPrefix.includes(empEmailPrefix) || empEmailPrefix.includes(adminEmailPrefix))) {
-              return true;
-            }
-            const empFullName = `${emp.firstName || ''} ${emp.lastName || ''}`.toLowerCase();
-            const adminFullName = (a.name || '').toLowerCase();
-            if (empFullName.includes('gabriel') && empFullName.includes('avila')) {
-              return true;
-            }
-          }
-          return false;
-        });
-      }
+      const matchedAdmin = empEmail ? adminByEmail.get(empEmail) : null;
 
       return {
         ...emp,
@@ -576,23 +557,12 @@ router.get('/:id', async (req, res) => {
 
     let adminRole = null;
     if (employee.email) {
-      const admin = await prisma.adminUser.findUnique({
-        where: { email: employee.email }
+      const normalizedEmail = employee.email.trim().toLowerCase();
+      const admin = await prisma.adminUser.findFirst({
+        where: { email: normalizedEmail }
       });
       if (admin) {
         adminRole = admin.role;
-      } else {
-        const superAdmin = await prisma.adminUser.findFirst({
-          where: { role: 'SUPER_ADMIN' }
-        });
-        if (superAdmin) {
-          const empPrefix = employee.email.split('@')[0].toLowerCase();
-          const superPrefix = superAdmin.email.split('@')[0].toLowerCase();
-          const empFullName = `${employee.firstName || ''} ${employee.lastName || ''}`.toLowerCase();
-          if (empPrefix.includes('gabrielmorag') || superPrefix.includes('gabrielmorag') || (empFullName.includes('gabriel') && empFullName.includes('avila'))) {
-            adminRole = 'SUPER_ADMIN';
-          }
-        }
       }
     }
 

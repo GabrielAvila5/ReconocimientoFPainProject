@@ -914,22 +914,8 @@ const EmployeesPage = () => {
                           </span>
                         )}
                         {(() => {
-                          const empEmailLower = (emp.email || '').trim().toLowerCase();
-                          const empFullName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim().toLowerCase();
-
-                          const isSuperAdmin = 
-                            emp.adminRole === 'SUPER_ADMIN' ||
-                            emp.position?.toLowerCase().includes('super') ||
-                            (user?.role === 'SUPER_ADMIN' && (
-                              (user.email && empEmailLower === user.email.trim().toLowerCase()) ||
-                              empEmailLower.includes('gabrielmorag') ||
-                              (empFullName.includes('gabriel') && empFullName.includes('avila'))
-                            ));
-
-                          const isAdmin = 
-                            isSuperAdmin ||
-                            emp.adminRole === 'ADMIN' ||
-                            emp.position?.toLowerCase().includes('administrador');
+                          const isSuperAdmin = emp.adminRole === 'SUPER_ADMIN';
+                          const isAdmin = isSuperAdmin || emp.adminRole === 'ADMIN' || emp.adminRole === 'CORPORATE_ADMIN';
 
                           if (isAdmin) {
                             return (
@@ -1106,22 +1092,8 @@ const EmployeesPage = () => {
                         <span>{employeeDetails.department?.name || 'Sin departamento'}</span>
                         <span>•</span>
                         {(() => {
-                          const empEmailLower = (employeeDetails.email || '').trim().toLowerCase();
-                          const empFullName = `${employeeDetails.firstName || ''} ${employeeDetails.lastName || ''}`.trim().toLowerCase();
-
-                          const isSuperAdminModal = 
-                            employeeDetails.adminRole === 'SUPER_ADMIN' ||
-                            employeeDetails.position?.toLowerCase().includes('super') ||
-                            (user?.role === 'SUPER_ADMIN' && (
-                              (user.email && empEmailLower === user.email.trim().toLowerCase()) ||
-                              empEmailLower.includes('gabrielmorag') ||
-                              (empFullName.includes('gabriel') && empFullName.includes('avila'))
-                            ));
-
-                          const isAdminModal = 
-                            isSuperAdminModal ||
-                            employeeDetails.adminRole === 'ADMIN' ||
-                            employeeDetails.position?.toLowerCase().includes('administrador');
+                          const isSuperAdminModal = employeeDetails.adminRole === 'SUPER_ADMIN';
+                          const isAdminModal = isSuperAdminModal || employeeDetails.adminRole === 'ADMIN' || employeeDetails.adminRole === 'CORPORATE_ADMIN';
 
                           if (isAdminModal) {
                             return (
